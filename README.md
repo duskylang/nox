@@ -17,7 +17,7 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
 
 ## Quickstart
 
-```dusky
+```nim
 import "std/http"
 import "@/src/context"
 import "@/src/nox"
@@ -41,7 +41,7 @@ end
 
 Define your shared dependencies `S` and a merged application error set `E`, then map errors once in `on_error`:
 
-```dusky
+```nim
 import "std/http"
 import "@/src/context"
 import "@/src/nox"
@@ -117,7 +117,7 @@ See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
 
 ## Built-in Middlewares & Static Files
 
-```dusky
+```nim
 import "@/src/middleware"
 import "@/src/nox"
 
@@ -135,7 +135,7 @@ app.static("/assets", "./public")
 
 ## Cookies & Server-Sent Events
 
-```dusky
+```nim
 import "std/http"
 import "std/io"
 import "@/src/cookie"
