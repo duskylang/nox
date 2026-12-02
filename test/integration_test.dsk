@@ -15,7 +15,7 @@ struct ~EchoInput
 end
 
 func run() -> void
-    let mut app = nox::App[nox::Empty, ApiError].new(nox::Empty(), on_error = map_error)
+    let mut app = nox::App[nox::Empty, ApiError].init(nox::Empty(), on_error = map_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Powered-By", "nox")

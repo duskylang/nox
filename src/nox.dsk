@@ -21,12 +21,12 @@ struct App[S, E: error]
     ~on_error: ?func(mut context::Context, E) -> http::Response
     ~on_not_found: ?func(mut context::Context) -> http::Response
 
-    func new(
+    func init(
         state: S,
         on_error: ?func(mut context::Context, E) -> http::Response = null,
         on_not_found: ?func(mut context::Context) -> http::Response = null
     ) -> App[S, E]
-        let mut tree = router::RouteTree[func(mut context::Context) -> E!http::Response].new()
+        let mut tree = router::RouteTree[func(mut context::Context) -> E!http::Response].init()
         let register: func(string, string, func(mut context::Context) -> E!http::Response) -> void = func(
             method: string,
             path: string,
@@ -141,7 +141,7 @@ struct App[S, E: error]
     end
 
     func dispatch(self: App[S, E], req: http::Request) -> http::Response
-        let mut ctx = context::Context.new(req)
+        let mut ctx = context::Context.init(req)
         return self.intercept_chain(ctx, func(mut inner_ctx: context::Context) -> http::Response
             return self.dispatch_route(inner_ctx)
         end)
@@ -301,7 +301,7 @@ struct Router[S, E: error]
     ~append_entry: func(RouteEntry[S, E]) -> void
     ~run: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
 
-    func new() -> Router[S, E]
+    func init() -> Router[S, E]
         let mut entries: []RouteEntry[S, E] = []
         let append_entry: func(RouteEntry[S, E]) -> void = func(entry: RouteEntry[S, E]) -> void
             array::append(entries, copy(entry))
@@ -520,7 +520,7 @@ end
 func empty(
     on_not_found: ?func(mut context::Context) -> http::Response = null
 ) -> App[Empty, none]
-    return App[Empty, none].new(Empty(), on_not_found = on_not_found)
+    return App[Empty, none].init(Empty(), on_not_found = on_not_found)
 end
 
 func json[T](value: T, status: int = 200) -> http::Response

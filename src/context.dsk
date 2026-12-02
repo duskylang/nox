@@ -20,7 +20,7 @@ struct Context
     ~values: map[string, string]
     ~query_cache: ?map[string, []string]
 
-    func new(req: http::Request) -> Context
+    func init(req: http::Request) -> Context
         return Context(
             req = req,
             params = {},

@@ -4,7 +4,7 @@ import "@/src/nox"
 import "@/examples/tasks/types"
 
 func tasks_router() -> nox::Router[types::AuthedCtx, types::AppError]
-    let r = nox::Router[types::AuthedCtx, types::AppError].new()
+    let r = nox::Router[types::AuthedCtx, types::AppError].init()
     r.get("/", list_tasks)
     r.get("/:id", get_task)
     r.post("/", create_task)

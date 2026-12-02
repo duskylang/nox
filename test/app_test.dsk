@@ -163,7 +163,7 @@ end
 
 func ~test_with_transforms_and_error_handling() -> void
     let deps = Deps(app_name = "nox-test")
-    let mut app = nox::App[Deps, AppError].new(deps, on_error = map_app_error)
+    let mut app = nox::App[Deps, AppError].init(deps, on_error = map_app_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Seen-By-Intercept", "yes")
@@ -211,9 +211,9 @@ end
 
 func ~test_standalone_router_mounting() -> void
     let deps = Deps(app_name = "modular")
-    let app = nox::App[Deps, AppError].new(deps, on_error = map_app_error)
+    let app = nox::App[Deps, AppError].init(deps, on_error = map_app_error)
 
-    let mut users_router = nox::Router[AuthedCtx, AppError].new()
+    let mut users_router = nox::Router[AuthedCtx, AppError].init()
     users_router.use(func(
         mut ctx: context::Context,
         state: AuthedCtx,

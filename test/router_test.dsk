@@ -12,7 +12,7 @@ func run() -> void
 end
 
 func ~test_static_and_trailing_slashes() -> void
-    let mut tree = router::RouteTree[string].new()
+    let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/", "root")
     tree.insert("GET", "/users", "users")
     tree.insert("GET", "/users/", "users_slash")
@@ -29,7 +29,7 @@ func ~test_static_and_trailing_slashes() -> void
 end
 
 func ~test_params_precedence_and_backtracking() -> void
-    let mut tree = router::RouteTree[string].new()
+    let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/users/me", "user_me")
     tree.insert("GET", "/users/:id", "user_by_id")
     tree.insert("GET", "/users/:id/posts/:post_id", "user_post")
@@ -66,7 +66,7 @@ func ~test_params_precedence_and_backtracking() -> void
 end
 
 func ~test_wildcard_backtrack_clears_params() -> void
-    let mut tree = router::RouteTree[string].new()
+    let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/a/:x/c", "param_route")
     tree.insert("GET", "/a/*rest", "wild_route")
 
@@ -76,7 +76,7 @@ func ~test_wildcard_backtrack_clears_params() -> void
 end
 
 func ~test_root_wildcard() -> void
-    let mut tree = router::RouteTree[string].new()
+    let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/*rest", "catch_all")
 
     let p1 = expect_found(tree, "GET", "/", "catch_all")

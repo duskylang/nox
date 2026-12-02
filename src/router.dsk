@@ -25,7 +25,7 @@ end
 struct RouteTree[H]
     ~nodes: []RouteNode[H]
 
-    func new() -> RouteTree[H]
+    func init() -> RouteTree[H]
         let mut nodes: []RouteNode[H] = []
         array::append(nodes, new_node[H]())
         return RouteTree[H](nodes = nodes)

@@ -18,7 +18,7 @@ end
 
 func ~test_params() -> void
     let req = http::test_request("/users/42")
-    let mut ctx = context::Context.new(req)
+    let mut ctx = context::Context.init(req)
     ctx.set_params({"id": "42", "slug": "hello"})
 
     assert((ctx.param("id") orelse "") == "42", "expected param id=42")
@@ -33,7 +33,7 @@ end
 
 func ~test_query_lazy_parsing() -> void
     let req = http::test_request("/search?q=hello+world&tag=a&tag=b&page=3&bad=xyz")
-    let mut ctx = context::Context.new(req)
+    let mut ctx = context::Context.init(req)
 
     assert((ctx.query("q") orelse "") == "hello world", "expected decoded q")
     assert(ctx.query("none") == null, "expected null for absent query key")
@@ -60,7 +60,7 @@ func ~test_json_body_and_response() -> void
         method = "POST",
         body = http::Body(text = "{\"name\":\"Ada\",\"age\":30}")
     )
-    let ctx = context::Context.new(req)
+    let ctx = context::Context.init(req)
     let user = ctx.json_body[CreateUser]() catch CreateUser(name = "", age = 0)
     assert(user.name == "Ada" and user.age == 30, "expected decoded CreateUser")
 
@@ -69,7 +69,7 @@ func ~test_json_body_and_response() -> void
         method = "POST",
         body = http::Body(text = "{not valid json")
     )
-    let bad_ctx = context::Context.new(bad_req)
+    let bad_ctx = context::Context.init(bad_req)
     assert(is_invalid_json_error(bad_ctx), "expected invalid_json error")
 
     let res = context::json(user, status = 201)
@@ -80,7 +80,7 @@ end
 
 func ~test_metadata_values() -> void
     let req = http::test_request("/")
-    let mut ctx = context::Context.new(req)
+    let mut ctx = context::Context.init(req)
     assert(ctx.get("request_id") == null, "expected null initially")
     ctx.set("request_id", "req-123")
     assert((ctx.get("request_id") orelse "") == "req-123", "expected req-123")
