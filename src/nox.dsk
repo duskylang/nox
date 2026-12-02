@@ -22,11 +22,13 @@ struct App[S, E: error]
     ~intercept_chain: func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
     ~on_error: ?func(mut context::Context, E) -> http::Response
     ~on_not_found: ?func(mut context::Context) -> http::Response
+    ~on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response
 
     func init(
         state: S,
         on_error: ?func(mut context::Context, E) -> http::Response = null,
-        on_not_found: ?func(mut context::Context) -> http::Response = null
+        on_not_found: ?func(mut context::Context) -> http::Response = null,
+        on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null
     ) -> App[S, E]
         let mut tree = router::RouteTree[func(mut context::Context) -> E!http::Response].init()
         let register: func(string, string, func(mut context::Context) -> E!http::Response) -> void = func(
@@ -54,7 +56,8 @@ struct App[S, E: error]
             run = run,
             intercept_chain = intercept_chain,
             on_error = on_error,
-            on_not_found = on_not_found
+            on_not_found = on_not_found,
+            on_method_not_allowed = on_method_not_allowed
         )
     end
 
@@ -216,9 +219,17 @@ struct App[S, E: error]
             end
         end
         method_not_allowed: methods then
-            let mut res = http::status(405)
-            res.headers.set("Allow", string::join(methods, ", "))
-            return res
+            let allow_header = string::join(methods, ", ")
+            let mna_handler = self.on_method_not_allowed
+            if mna_handler != null then
+                let fallback = mna_handler orelse return default_method_not_allowed(allow_header)
+                let mut res = fallback(ctx, methods)
+                if res.headers.get("Allow") == null then
+                    res.headers.set("Allow", allow_header)
+                end
+                return res
+            end
+            return default_method_not_allowed(allow_header)
         end
         not_found then
             let not_found_handler = self.on_not_found
@@ -553,9 +564,14 @@ struct ScopedRouter[RootS, S, E: error]
 end
 
 func empty(
-    on_not_found: ?func(mut context::Context) -> http::Response = null
+    on_not_found: ?func(mut context::Context) -> http::Response = null,
+    on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null
 ) -> App[Empty, none]
-    return App[Empty, none].init(Empty(), on_not_found = on_not_found)
+    return App[Empty, none].init(
+        Empty(),
+        on_not_found = on_not_found,
+        on_method_not_allowed = on_method_not_allowed
+    )
 end
 
 func json[T](value: T, status: int = 200) -> http::Response
@@ -632,6 +648,12 @@ func ~resolve_static_target(dir: string, rel_path: string, index: string) -> ?st
         return null
     end
     return resolved
+end
+
+func ~default_method_not_allowed(allow_header: string) -> http::Response
+    let mut res = http::status(405)
+    res.headers.set("Allow", allow_header)
+    return res
 end
 
 func ~not_found_response(
