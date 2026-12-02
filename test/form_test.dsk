@@ -1,0 +1,74 @@
+import "std/array"
+import "std/http"
+import "std/io"
+import "@/src/context"
+import "@/src/form"
+
+func run() -> void
+    test_urlencoded_form()
+    test_multipart_fields_and_files()
+    test_multipart_errors()
+    io::println("form_test: ok")
+end
+
+func ~test_urlencoded_form() -> void
+    let req = http::test_request(
+        "/login",
+        method = "POST",
+        headers = {"Content-Type": "application/x-www-form-urlencoded"},
+        body = http::Body(text = "user=ada+lovelace&tag=a&tag=b")
+    )
+    let ctx = context::Context.init(req)
+
+    let user = ctx.form_value("user") catch null
+    assert((user orelse "") == "ada lovelace", "expected decoded form_value user")
+
+    let parsed = ctx.form() catch {}
+    let tags = parsed["tag"] orelse []
+    assert(array::len(tags) == 2 and tags[0] == "a" and tags[1] == "b", "expected multi-value form field")
+end
+
+func ~test_multipart_fields_and_files() -> void
+    let boundary = "----NoxBoundary123"
+    let body = "--${boundary}\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHello World\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nfirst\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nsecond\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"pic.txt\"\r\nContent-Type: text/plain\r\n\r\nfile-bytes-here\r\n--${boundary}--\r\n"
+
+    let req = http::test_request(
+        "/upload",
+        method = "POST",
+        headers = {"Content-Type": "multipart/form-data; boundary=${boundary}"},
+        body = http::Body(text = body)
+    )
+    let ctx = context::Context.init(req)
+    let mp = ctx.multipart() catch err then
+        assert(false, "expected valid multipart parse")
+        return
+    end
+
+    assert((mp.field("title") orelse "") == "Hello World", "expected title field")
+    let tags = mp.field_all("tag")
+    assert(array::len(tags) == 2 and tags[0] == "first" and tags[1] == "second", "expected 2 tag values")
+
+    let uploaded = mp.file("avatar") orelse form::UploadedFile(name = "", filename = "", content_type = "", content = "")
+    assert(uploaded.name == "avatar", "expected avatar field name")
+    assert(uploaded.filename == "pic.txt", "expected pic.txt filename")
+    assert(uploaded.content_type == "text/plain", "expected text/plain content type")
+    assert(uploaded.content == "file-bytes-here", "expected file content, got '${uploaded.content}'")
+end
+
+func ~test_multipart_errors() -> void
+    let missing_boundary_req = http::test_request(
+        "/upload",
+        method = "POST",
+        headers = {"Content-Type": "multipart/form-data"},
+        body = http::Body(text = "plain")
+    )
+    let ctx = context::Context.init(missing_boundary_req)
+    let mut got_missing_boundary = false
+    let _ = ctx.multipart() catch err then
+        if err == form::FormError.missing_boundary then
+            got_missing_boundary = true
+        end
+        return
+    end
+    assert(got_missing_boundary, "expected missing_boundary error")
+end

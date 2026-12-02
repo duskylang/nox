@@ -1,0 +1,220 @@
+import "std/array"
+import "std/string"
+import "std/url"
+
+error FormError
+    read_failed
+    missing_boundary
+    invalid_multipart
+end
+
+struct UploadedFile
+    name: string
+    filename: string
+    content_type: string
+    content: string
+end
+
+struct MultipartForm
+    fields: map[string, []string]
+    files: map[string, []UploadedFile]
+
+    func field(self: MultipartForm, name: string) -> ?string
+        let values = self.fields[name] orelse return null
+        if array::len(values) == 0 then
+            return null
+        end
+        return values[0]
+    end
+
+    func field_all(self: MultipartForm, name: string) -> []string
+        return self.fields[name] orelse []
+    end
+
+    func file(self: MultipartForm, name: string) -> ?UploadedFile
+        let items = self.files[name] orelse return null
+        if array::len(items) == 0 then
+            return null
+        end
+        return items[0]
+    end
+
+    func file_all(self: MultipartForm, name: string) -> []UploadedFile
+        return self.files[name] orelse []
+    end
+end
+
+func parse_urlencoded(body: string) -> map[string, []string]
+    if string::len(body) == 0 then
+        return {}
+    end
+    return url::parse_query(body) catch {}
+end
+
+func parse_multipart(content_type: string, body: string) -> FormError!MultipartForm
+    let boundary = extract_boundary(content_type) orelse return FormError.missing_boundary
+    let delimiter = "--${boundary}"
+    let raw_parts = string::split(body, delimiter)
+    let part_count = array::len(raw_parts)
+    if part_count < 2 then
+        return FormError.invalid_multipart
+    end
+
+    let mut fields: map[string, []string] = {}
+    let mut files: map[string, []UploadedFile] = {}
+    let mut i = 1
+    for i < part_count do
+        let raw_part = raw_parts[i]
+        i = i + 1
+
+        if string::starts_with(raw_part, "--") then
+            break
+        end
+
+        let trimmed_lead = strip_leading_crlf(raw_part)
+        if string::len(trimmed_lead) == 0 then
+            continue
+        end
+
+        let part_body_stripped = strip_trailing_crlf(trimmed_lead)
+        parse_single_part(part_body_stripped, fields, files)
+    end
+
+    return MultipartForm(fields = fields, files = files)
+end
+
+func ~extract_boundary(content_type: string) -> ?string
+    let segments = string::split(content_type, ";")
+    let mut i = 0
+    let count = array::len(segments)
+    for i < count do
+        let part = string::trim(segments[i])
+        i = i + 1
+        let lower = string::lower(part)
+        if !string::starts_with(lower, "boundary=") then
+            continue
+        end
+        let raw = string::slice(part, 9, string::len(part)) catch return null
+        let cleaned = unquote(string::trim(raw))
+        if string::len(cleaned) == 0 then
+            return null
+        end
+        return cleaned
+    end
+    return null
+end
+
+func ~parse_single_part(
+    part: string,
+    mut fields: map[string, []string],
+    mut files: map[string, []UploadedFile]
+) -> void
+    let mut header_end = string::find(part, "\r\n\r\n") orelse -1
+    let mut sep_len = 4
+    if header_end == -1 then
+        header_end = string::find(part, "\n\n") orelse -1
+        sep_len = 2
+    end
+    if header_end == -1 then
+        return
+    end
+
+    let header_block = string::slice(part, 0, header_end) catch return
+    let payload = string::slice(part, header_end + sep_len, string::len(part)) catch ""
+
+    let mut field_name = ""
+    let mut filename: ?string = null
+    let mut part_content_type = "application/octet-stream"
+
+    let lines = string::split(header_block, "\n")
+    let mut i = 0
+    let line_count = array::len(lines)
+    for i < line_count do
+        let line = string::trim(lines[i])
+        i = i + 1
+        let colon = string::find(line, ":") orelse continue
+        let key_raw = string::slice(line, 0, colon) catch continue
+        let val_raw = string::slice(line, colon + 1, string::len(line)) catch ""
+        let key = string::lower(string::trim(key_raw))
+        let val = string::trim(val_raw)
+
+        if key == "content-disposition" then
+            field_name = extract_param(val, "name") orelse field_name
+            filename = extract_param(val, "filename")
+        end
+        if key == "content-type" and string::len(val) > 0 then
+            part_content_type = val
+        end
+    end
+
+    if string::len(field_name) == 0 then
+        return
+    end
+
+    if filename != null then
+        let fname = filename orelse ""
+        let uploaded = UploadedFile(
+            name = field_name,
+            filename = fname,
+            content_type = part_content_type,
+            content = payload
+        )
+        let mut list = copy(files[field_name] orelse [])
+        array::append(list, copy(uploaded))
+        files[field_name] = list
+        return
+    end
+
+    let mut values = copy(fields[field_name] orelse [])
+    array::append(values, payload)
+    fields[field_name] = values
+end
+
+func ~extract_param(header_val: string, target: string) -> ?string
+    let prefix = "${target}="
+    let prefix_len = string::len(prefix)
+    let segments = string::split(header_val, ";")
+    let mut i = 0
+    let count = array::len(segments)
+    for i < count do
+        let seg = string::trim(segments[i])
+        i = i + 1
+        let lower = string::lower(seg)
+        if !string::starts_with(lower, prefix) then
+            continue
+        end
+        let raw = string::slice(seg, prefix_len, string::len(seg)) catch return null
+        return unquote(string::trim(raw))
+    end
+    return null
+end
+
+func ~strip_leading_crlf(text: string) -> string
+    if string::starts_with(text, "\r\n") then
+        return string::slice(text, 2, string::len(text)) catch text
+    end
+    if string::starts_with(text, "\n") then
+        return string::slice(text, 1, string::len(text)) catch text
+    end
+    return text
+end
+
+func ~strip_trailing_crlf(text: string) -> string
+    let length = string::len(text)
+    if length >= 2 and string::ends_with(text, "\r\n") then
+        return string::slice(text, 0, length - 2) catch text
+    end
+    if length >= 1 and string::ends_with(text, "\n") then
+        return string::slice(text, 0, length - 1) catch text
+    end
+    return text
+end
+
+func ~unquote(raw: string) -> string
+    let length = string::len(raw)
+    let is_quoted = length >= 2 and string::starts_with(raw, "\"") and string::ends_with(raw, "\"")
+    if !is_quoted then
+        return raw
+    end
+    return string::slice(raw, 1, length - 1) catch raw
+end

@@ -4,6 +4,7 @@ import "std/json"
 import "std/string"
 import "std/url"
 import "@/src/cookie"
+import "@/src/form"
 
 error BodyError
     read_failed
@@ -64,6 +65,26 @@ struct Context
     func json_body[T](self: Context) -> BodyError!T
         let body_text = self.req.text() catch return BodyError.read_failed
         return json::decode[T](body_text) catch return BodyError.invalid_json
+    end
+
+    func form(self: Context) -> BodyError!map[string, []string]
+        let body_text = self.req.text() catch return BodyError.read_failed
+        return form::parse_urlencoded(body_text)
+    end
+
+    func form_value(self: Context, name: string) -> BodyError!?string
+        let values = try self.form()
+        let items = values[name] orelse return null
+        if array::len(items) == 0 then
+            return null
+        end
+        return items[0]
+    end
+
+    func multipart(self: Context) -> form::FormError!form::MultipartForm
+        let content_type = self.req.headers.get("Content-Type") orelse ""
+        let body_text = self.req.text() catch return form::FormError.read_failed
+        return try form::parse_multipart(content_type, body_text)
     end
 
     func cookie(mut self: Context, name: string) -> ?string
