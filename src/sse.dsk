@@ -1,0 +1,112 @@
+import "std/array"
+import "std/http"
+import "std/io"
+import "std/json"
+import "std/string"
+
+struct Event
+    data: string
+    event: string
+    id: string
+    retry: int
+
+    func init(
+        data: string,
+        event: string = "",
+        id: string = "",
+        retry: int = 0
+    ) -> Event
+        return Event(
+            data = data,
+            event = event,
+            id = id,
+            retry = retry
+        )
+    end
+
+    func format(self: Event) -> string
+        let mut lines: []string = []
+
+        if string::len(self.id) > 0 then
+            array::append(lines, "id: ${self.id}")
+        end
+
+        if string::len(self.event) > 0 then
+            array::append(lines, "event: ${self.event}")
+        end
+
+        if self.retry > 0 then
+            array::append(lines, "retry: ${self.retry}")
+        end
+
+        let data_lines = string::split(self.data, "\n")
+        let mut i = 0
+        let count = array::len(data_lines)
+        for i < count do
+            let clean = strip_trailing_cr(data_lines[i])
+            array::append(lines, "data: ${clean}")
+            i = i + 1
+        end
+
+        return "${string::join(lines, "\n")}\n\n"
+    end
+end
+
+struct Writer
+    ~body: http::BodyWriter
+
+    func send(
+        mut self: Writer,
+        data: string,
+        event: string = "",
+        id: string = "",
+        retry: int = 0
+    ) -> io::IoError!void
+        let ev = Event.init(data = data, event = event, id = id, retry = retry)
+        try self.send_event(ev)
+    end
+
+    func send_event(mut self: Writer, ev: Event) -> io::IoError!void
+        try self.body.write(ev.format())
+    end
+
+    func send_json[T](
+        mut self: Writer,
+        value: T,
+        event: string = "",
+        id: string = "",
+        retry: int = 0
+    ) -> io::IoError!void
+        let encoded = json::encode(value) catch return
+        try self.send(encoded, event = event, id = id, retry = retry)
+    end
+
+    func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
+        try self.body.write(": ${text}\n\n")
+    end
+end
+
+func stream(
+    handler: func(mut Writer) -> io::IoError!void,
+    status: int = 200
+) -> http::Response
+    let mut res = http::stream(
+        func(mut body: http::BodyWriter) -> io::IoError!void
+            let mut writer = Writer(body = body)
+            try handler(writer)
+        end,
+        content_type = "text/event-stream; charset=utf-8",
+        status = status
+    )
+    res.headers.set("Cache-Control", "no-cache")
+    res.headers.set("X-Accel-Buffering", "no")
+    return res
+end
+
+func ~strip_trailing_cr(line: string) -> string
+    let length = string::len(line)
+    if length > 0 and string::ends_with(line, "\r") then
+        return string::slice(line, 0, length - 1) catch line
+    end
+    return line
+end

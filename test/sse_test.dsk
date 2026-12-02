@@ -1,0 +1,65 @@
+import "std/http"
+import "std/io"
+import "@/src/nox"
+import "@/src/sse"
+
+struct ~Tick
+    seq: int
+end
+
+func run() -> void
+    test_event_formatting()
+    test_sse_stream_over_http()
+    io::println("sse_test: ok")
+end
+
+func ~test_event_formatting() -> void
+    let simple = sse::Event.init("hello")
+    assert(simple.format() == "data: hello\n\n", "unexpected simple SSE event")
+
+    let full = sse::Event.init(
+        data = "line1\nline2",
+        event = "message",
+        id = "42",
+        retry = 3000
+    )
+    let expected = "id: 42\nevent: message\nretry: 3000\ndata: line1\ndata: line2\n\n"
+    assert(full.format() == expected, "unexpected full SSE event: '${full.format()}'")
+end
+
+func ~test_sse_stream_over_http() -> void
+    let app = nox::empty()
+    app.get("/events", func(mut ctx, state)
+        return sse::stream(func(mut w: sse::Writer) -> io::IoError!void
+            try w.comment("connected")
+            try w.send("hello", event = "greet", id = "1")
+            try w.send_json(Tick(seq = 2), event = "tick", id = "2")
+        end)
+    end)
+
+    let server = http::listen("127.0.0.1", 0) catch err then
+        assert(false, "failed to listen for SSE test")
+        return
+    end
+    let port = server.port()
+    let handler = app.handler()
+    let _ = spawn(func() -> void
+        server.serve(handler)
+    end)
+
+    let res = http::request("http://127.0.0.1:${port}/events", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /events failed")
+        return
+    end
+
+    assert(res.status == 200, "expected 200 for SSE stream")
+    assert((res.headers.get("Content-Type") orelse "") == "text/event-stream; charset=utf-8", "expected event-stream Content-Type")
+    assert((res.headers.get("Cache-Control") orelse "") == "no-cache", "expected Cache-Control: no-cache")
+
+    let expected_body = ": connected\n\nid: 1\nevent: greet\ndata: hello\n\nid: 2\nevent: tick\ndata: {\"seq\":2}\n\n"
+    let actual_body = res.text() catch ""
+    assert(actual_body == expected_body, "unexpected SSE body: '${actual_body}'")
+
+    server.close()
+end
