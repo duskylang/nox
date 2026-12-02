@@ -15,7 +15,7 @@ struct ~EchoInput
 end
 
 func run() -> void
-    let mut app = nox::app[nox::Empty, ApiError](nox::Empty(), on_error = map_error)
+    let mut app = nox::App[nox::Empty, ApiError].new(nox::Empty(), on_error = map_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Powered-By", "nox")
@@ -29,7 +29,7 @@ func run() -> void
     end)
 
     app.post("/echo", func(mut ctx, state)
-        let payload = try nox::json_body[EchoInput](ctx)
+        let payload = try ctx.json_body[EchoInput]()
         return nox::json(payload, status = 201)
     end)
 

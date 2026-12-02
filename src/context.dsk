@@ -20,6 +20,15 @@ struct Context
     ~values: map[string, string]
     ~query_cache: ?map[string, []string]
 
+    func new(req: http::Request) -> Context
+        return Context(
+            req = req,
+            params = {},
+            values = {},
+            query_cache = null
+        )
+    end
+
     func param(self: Context, name: string) -> ?string
         return self.params[name]
     end
@@ -47,6 +56,11 @@ struct Context
         let raw = self.query(name) orelse return null
         let parsed = string::to_int(raw) catch return ParamError.invalid_int
         return parsed
+    end
+
+    func json_body[T](self: Context) -> BodyError!T
+        let body_text = self.req.text() catch return BodyError.read_failed
+        return json::decode[T](body_text) catch return BodyError.invalid_json
     end
 
     func set(mut self: Context, key: string, value: string) -> void
@@ -78,20 +92,6 @@ struct Context
         self.query_cache = parsed
         return parsed
     end
-end
-
-func new_context(req: http::Request) -> Context
-    return Context(
-        req = req,
-        params = {},
-        values = {},
-        query_cache = null
-    )
-end
-
-func json_body[T](ctx: Context) -> BodyError!T
-    let body_text = ctx.req.text() catch return BodyError.read_failed
-    return json::decode[T](body_text) catch return BodyError.invalid_json
 end
 
 func json[T](value: T, status: int = 200) -> http::Response

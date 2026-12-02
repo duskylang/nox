@@ -163,7 +163,7 @@ end
 
 func ~test_with_transforms_and_error_handling() -> void
     let deps = Deps(app_name = "nox-test")
-    let mut app = nox::app[Deps, AppError](deps, on_error = map_app_error)
+    let mut app = nox::App[Deps, AppError].new(deps, on_error = map_app_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Seen-By-Intercept", "yes")
@@ -180,13 +180,12 @@ func ~test_with_transforms_and_error_handling() -> void
 
     app.get("/health", handle_health)
 
-    let authed = nox::with_app[Deps, AuthedCtx, AppError](app, require_user)
+    let authed = app.with[AuthedCtx](require_user)
     authed.get("/me", func(mut ctx, state)
         return http::text("${state.deps.app_name}:${state.user}:${ctx.get("mw") orelse ""}")
     end)
 
-    let order_scope = nox::with[AuthedCtx, OrderCtx, AppError](authed, load_order)
-    order_scope.get("/orders/:id", func(mut ctx, state)
+    authed.with(load_order).get("/orders/:id", func(mut ctx, state)
         return http::text("${state.authed.user}#${state.order_id}")
     end)
 
@@ -212,9 +211,9 @@ end
 
 func ~test_standalone_router_mounting() -> void
     let deps = Deps(app_name = "modular")
-    let app = nox::app[Deps, AppError](deps, on_error = map_app_error)
+    let app = nox::App[Deps, AppError].new(deps, on_error = map_app_error)
 
-    let mut users_router = nox::new_router[AuthedCtx, AppError]()
+    let mut users_router = nox::Router[AuthedCtx, AppError].new()
     users_router.use(func(
         mut ctx: context::Context,
         state: AuthedCtx,
@@ -226,14 +225,12 @@ func ~test_standalone_router_mounting() -> void
     users_router.get("/", func(mut ctx, state)
         return http::text("list:${state.user}:${ctx.get("router_mw") orelse ""}")
     end)
-    let order_sub = nox::with_router[AuthedCtx, OrderCtx, AppError](users_router, load_order)
-    order_sub.get("/:id", func(mut ctx, state)
+    users_router.with(load_order).get("/:id", func(mut ctx, state)
         return http::text("item:${state.authed.user}:${state.order_id}")
     end)
 
     let api = app.group("/api")
-    let authed_api = nox::with[Deps, AuthedCtx, AppError](api, require_user)
-    authed_api.route("/users", users_router)
+    api.with[AuthedCtx](require_user).route("/users", users_router)
 
     let list_res = app.dispatch(http::test_request("/api/users", headers = {"X-User": "grace"}))
     assert_response(list_res, 200, "list:grace:users")
@@ -242,7 +239,7 @@ func ~test_standalone_router_mounting() -> void
     assert_response(item_res, 200, "item:grace:7")
 end
 
-func ~handle_health(mut ctx: context::Context, state: Deps) -> AuthError!http::Response
+func ~handle_health(mut ctx: context::Context, state: Deps) -> none!http::Response
     return nox::json(PingPayload(message = state.app_name))
 end
 
