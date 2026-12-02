@@ -194,11 +194,6 @@ struct App[S, E: error]
         end
     end
 
-    func listen(self: App[S, E], host: string, port: int) -> http::HttpError!void
-        let server = try http::listen(host, port)
-        server.serve(self.handler())
-    end
-
     func ~add_route(self: App[S, E], method: string, path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
         let run = self.run
         let wrapped: func(mut context::Context) -> E!http::Response = func(mut ctx: context::Context) -> E!http::Response

@@ -229,23 +229,11 @@ func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> voi
     let count = array::len(methods)
     for i < count do
         let m = methods[i]
-        if !contains_string(allowed, m) then
+        if !array::contains(allowed, m) then
             array::append(allowed, m)
         end
         i = i + 1
     end
-end
-
-func ~contains_string(items: []string, target: string) -> bool
-    let mut i = 0
-    let count = array::len(items)
-    for i < count do
-        if items[i] == target then
-            return true
-        end
-        i = i + 1
-    end
-    return false
 end
 
 func ~order_methods(methods: []string) -> []string
@@ -256,7 +244,7 @@ func ~order_methods(methods: []string) -> []string
     let canonical_count = array::len(canonical)
     for i < canonical_count do
         let m = canonical[i]
-        if contains_string(methods, m) then
+        if array::contains(methods, m) then
             array::append(ordered, m)
         end
         i = i + 1
@@ -266,7 +254,7 @@ func ~order_methods(methods: []string) -> []string
     let method_count = array::len(methods)
     for j < method_count do
         let m = methods[j]
-        if !contains_string(ordered, m) then
+        if !array::contains(ordered, m) then
             array::append(ordered, m)
         end
         j = j + 1

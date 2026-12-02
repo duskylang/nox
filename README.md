@@ -12,7 +12,8 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
 - **Segment-tree router**: `static` > `:param` > `*wildcard` precedence with backtracking, strict trailing slashes, `404` vs `405` with canonical `Allow` headers, automatic `HEAD` fallback for `GET` routes, and fail-fast conflict detection on registration.
 - **Pull-based `Context`**: Path params (`param`, `param_int`), lazy query parsing (`query`, `query_all`, `query_int`), JSON bodies (`json_body[T]`), URL-encoded and `multipart/form-data` parsing (`form`, `form_value`, `multipart`), lazy cookies (`cookie`, `cookies`), and cross-cutting string metadata (`set`, `get`).
 - **Built-in utilities**: `nox::request_id`, `nox::logger`, `nox::cors`, `app.static(...)`, RFC 6265 cookies (`src/cookie.dsk`), and Server-Sent Events (`src/sse.dsk`).
-- **First-class testing**: Dispatch requests in memory with `app.dispatch(http::test_request(...))` or plug `app.handler()` directly into `http::listen(...)`.
+- **Native `std/http` handler builder**: `App` compiles down to `app.handler() -> func(http::Request) -> none!http::Response`, plugging straight into `http::listen(...)` + `server.serve(...)` so TLS, compression, timeouts, connection limits, and graceful shutdown come straight from `std/http`.
+- **First-class testing**: Dispatch requests in memory with `app.dispatch(http::test_request(...))` or run loopback tests with `http::listen("127.0.0.1", 0)` and `server.serve(app.handler())`.
 
 ## Quickstart
 
@@ -31,7 +32,8 @@ func main() -> http::HttpError!void
         return http::text("Hello, ${name}!")
     end)
 
-    try app.listen("127.0.0.1", 8080)
+    let server = try http::listen("127.0.0.1", 8080)
+    server.serve(app.handler())
 end
 ```
 

@@ -53,10 +53,10 @@ func logger(
         mut ctx: context::Context,
         next: func(mut context::Context) -> http::Response
     ) -> http::Response
-        let started_ms = time::now_ms()
+        let started = time::instant()
         let res = next(ctx)
-        let elapsed_ms = time::now_ms() - started_ms
-        let line = format_log_line(ctx, res.status, elapsed_ms, request_id_key)
+        let elapsed = started.elapsed() catch time::milliseconds(0)
+        let line = format_log_line(ctx, res.status, elapsed.milliseconds(), request_id_key)
         write_log_line(sink, line)
         return res
     end
@@ -74,8 +74,8 @@ func cors(
             return next(ctx)
         end
 
-        let is_wildcard = contains_string(options.allow_origins, "*")
-        let is_allowed = is_wildcard or contains_string(options.allow_origins, origin)
+        let is_wildcard = array::contains(options.allow_origins, "*")
+        let is_allowed = is_wildcard or array::contains(options.allow_origins, origin)
         let req_method = ctx.req.headers.get("Access-Control-Request-Method") orelse ""
         let is_preflight = ctx.req.method == "OPTIONS" and string::len(req_method) > 0
 
@@ -190,16 +190,4 @@ func ~append_vary(mut res: http::Response, value: string) -> void
         return
     end
     res.headers.set("Vary", "${existing}, ${value}")
-end
-
-func ~contains_string(items: []string, target: string) -> bool
-    let mut i = 0
-    let count = array::len(items)
-    for i < count do
-        if items[i] == target then
-            return true
-        end
-        i = i + 1
-    end
-    return false
 end
