@@ -1,0 +1,147 @@
+import "std/array"
+import "std/http"
+import "std/io"
+import "std/string"
+import "@/src/context"
+import "@/src/middleware"
+import "@/src/nox"
+
+func run() -> void
+    test_request_id()
+    test_logger()
+    test_cors_defaults_and_preflight()
+    test_cors_restricted_origins_and_credentials()
+    io::println("middleware_test: ok")
+end
+
+func ~test_request_id() -> void
+    let mut app = nox::empty()
+    app.intercept(nox::request_id())
+    app.get("/id", func(mut ctx, state)
+        return http::text(ctx.get("request_id") orelse "")
+    end)
+
+    let generated = app.dispatch(http::test_request("/id"))
+    assert(generated.status == 200, "expected 200")
+    let header_id = generated.headers.get("X-Request-Id") orelse ""
+    let body_id = generated.text() catch ""
+    assert(string::len(header_id) == 32, "expected 32-char hex request id, got '${header_id}'")
+    assert(header_id == body_id, "expected response header and ctx request_id to match")
+
+    let reused = app.dispatch(http::test_request("/id", headers = {"X-Request-Id": "incoming-42"}))
+    assert((reused.headers.get("X-Request-Id") orelse "") == "incoming-42", "expected incoming request id to be reused")
+    assert((reused.text() catch "") == "incoming-42", "expected ctx to receive incoming request id")
+
+    let mut custom = nox::empty()
+    custom.intercept(nox::request_id(
+        header = "X-Trace-Id",
+        context_key = "trace_id",
+        generator = func() -> string
+            return "fixed-99"
+        end
+    ))
+    custom.get("/trace", func(mut ctx, state)
+        return http::text(ctx.get("trace_id") orelse "")
+    end)
+
+    let trace_res = custom.dispatch(http::test_request("/trace"))
+    assert((trace_res.headers.get("X-Trace-Id") orelse "") == "fixed-99", "expected custom header")
+    assert((trace_res.text() catch "") == "fixed-99", "expected custom context key")
+end
+
+func ~test_logger() -> void
+    let mut lines: []string = []
+    let sink: func(string) -> void = func(line: string) -> void
+        array::append(lines, line)
+    end
+
+    let mut app = nox::empty()
+    app.intercept(nox::request_id(generator = func() -> string
+        return "req-7"
+    end))
+    app.intercept(nox::logger(sink = sink))
+    app.get("/ping", func(mut ctx, state)
+        return http::text("pong")
+    end)
+
+    let ok_res = app.dispatch(http::test_request("/ping"))
+    assert(ok_res.status == 200, "expected 200")
+    let miss_res = app.dispatch(http::test_request("/missing"))
+    assert(miss_res.status == 404, "expected 404")
+
+    assert(array::len(lines) == 2, "expected 2 log lines")
+    assert(string::starts_with(lines[0], "GET /ping 200 "), "expected GET /ping 200 prefix, got '${lines[0]}'")
+    assert(string::ends_with(lines[0], "ms [req-7]"), "expected request id suffix, got '${lines[0]}'")
+    assert(string::starts_with(lines[1], "GET /missing 404 "), "expected 404 log line, got '${lines[1]}'")
+end
+
+func ~test_cors_defaults_and_preflight() -> void
+    let mut app = nox::empty()
+    app.intercept(nox::cors())
+    app.get("/data", func(mut ctx, state)
+        return http::text("ok")
+    end)
+
+    let no_origin = app.dispatch(http::test_request("/data"))
+    assert(no_origin.status == 200, "expected 200 without origin")
+    assert(no_origin.headers.get("Access-Control-Allow-Origin") == null, "expected no CORS header without Origin")
+
+    let simple = app.dispatch(http::test_request("/data", headers = {"Origin": "https://web.example"}))
+    assert(simple.status == 200, "expected 200 with origin")
+    assert((simple.headers.get("Access-Control-Allow-Origin") orelse "") == "*", "expected wildcard origin")
+
+    let preflight = app.dispatch(http::test_request(
+        "/data",
+        method = "OPTIONS",
+        headers = {
+            "Origin": "https://web.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type, Authorization"
+        }
+    ))
+    assert(preflight.status == 204, "expected 204 preflight")
+    assert((preflight.headers.get("Access-Control-Allow-Origin") orelse "") == "*", "expected wildcard origin on preflight")
+    assert(string::find(preflight.headers.get("Access-Control-Allow-Methods") orelse "", "POST") != null, "expected POST in Allow-Methods")
+    assert((preflight.headers.get("Access-Control-Allow-Headers") orelse "") == "Content-Type, Authorization", "expected echoed Allow-Headers")
+end
+
+func ~test_cors_restricted_origins_and_credentials() -> void
+    let opts = middleware::CorsOptions(
+        allow_origins = ["https://app.example"],
+        allow_methods = ["GET", "POST"],
+        allow_headers = ["Authorization"],
+        expose_headers = ["X-Request-Id"],
+        allow_credentials = true,
+        max_age = 600
+    )
+
+    let mut app = nox::empty()
+    app.intercept(nox::cors(options = opts))
+    app.get("/secret", func(mut ctx, state)
+        return http::text("top-secret")
+    end)
+
+    let allowed = app.dispatch(http::test_request("/secret", headers = {"Origin": "https://app.example"}))
+    assert(allowed.status == 200, "expected 200 for allowed origin")
+    assert((allowed.headers.get("Access-Control-Allow-Origin") orelse "") == "https://app.example", "expected echoed allowed origin")
+    assert((allowed.headers.get("Access-Control-Allow-Credentials") orelse "") == "true", "expected Allow-Credentials: true")
+    assert((allowed.headers.get("Access-Control-Expose-Headers") orelse "") == "X-Request-Id", "expected Expose-Headers")
+    assert(string::find(allowed.headers.get("Vary") orelse "", "Origin") != null, "expected Vary: Origin")
+
+    let blocked = app.dispatch(http::test_request("/secret", headers = {"Origin": "https://evil.example"}))
+    assert(blocked.status == 200, "expected handler to run for non-preflight disallowed origin")
+    assert(blocked.headers.get("Access-Control-Allow-Origin") == null, "expected no Allow-Origin for disallowed origin")
+
+    let preflight = app.dispatch(http::test_request(
+        "/secret",
+        method = "OPTIONS",
+        headers = {
+            "Origin": "https://app.example",
+            "Access-Control-Request-Method": "POST"
+        }
+    ))
+    assert(preflight.status == 204, "expected 204 preflight")
+    assert((preflight.headers.get("Access-Control-Allow-Origin") orelse "") == "https://app.example", "expected echoed origin on preflight")
+    assert((preflight.headers.get("Access-Control-Allow-Headers") orelse "") == "Authorization", "expected configured Allow-Headers")
+    assert((preflight.headers.get("Access-Control-Max-Age") orelse "") == "600", "expected Max-Age 600")
+end

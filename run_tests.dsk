@@ -3,6 +3,8 @@ import "@/test/context_test"
 import "@/test/app_test"
 import "@/test/integration_test"
 import "@/test/example_test"
+import "@/test/middleware_test"
+import "@/test/static_test"
 
 func main() -> none!void
     router_test::run()
@@ -10,4 +12,6 @@ func main() -> none!void
     app_test::run()
     integration_test::run()
     example_test::run()
+    middleware_test::run()
+    static_test::run()
 end

@@ -1,0 +1,205 @@
+import "std/array"
+import "std/encoding"
+import "std/http"
+import "std/io"
+import "std/random"
+import "std/string"
+import "std/time"
+import "@/src/context"
+
+struct CorsOptions
+    allow_origins: []string
+    allow_methods: []string
+    allow_headers: []string
+    expose_headers: []string
+    allow_credentials: bool
+    max_age: int
+
+    func defaults() -> CorsOptions
+        return CorsOptions(
+            allow_origins = ["*"],
+            allow_methods = ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+            allow_headers = [],
+            expose_headers = [],
+            allow_credentials = false,
+            max_age = 0
+        )
+    end
+end
+
+func request_id(
+    header: string = "X-Request-Id",
+    context_key: string = "request_id",
+    generator: ?func() -> string = null
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return func(
+        mut ctx: context::Context,
+        next: func(mut context::Context) -> http::Response
+    ) -> http::Response
+        let incoming = ctx.req.headers.get(header) orelse ""
+        let id = resolve_request_id(incoming, generator)
+        ctx.set(context_key, id)
+        let mut res = next(ctx)
+        res.headers.set(header, id)
+        return res
+    end
+end
+
+func logger(
+    sink: ?func(string) -> void = null,
+    request_id_key: string = "request_id"
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return func(
+        mut ctx: context::Context,
+        next: func(mut context::Context) -> http::Response
+    ) -> http::Response
+        let started_ms = time::now_ms()
+        let res = next(ctx)
+        let elapsed_ms = time::now_ms() - started_ms
+        let line = format_log_line(ctx, res.status, elapsed_ms, request_id_key)
+        write_log_line(sink, line)
+        return res
+    end
+end
+
+func cors(
+    options: CorsOptions = CorsOptions.defaults()
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return func(
+        mut ctx: context::Context,
+        next: func(mut context::Context) -> http::Response
+    ) -> http::Response
+        let origin = ctx.req.headers.get("Origin") orelse ""
+        if string::len(origin) == 0 then
+            return next(ctx)
+        end
+
+        let is_wildcard = contains_string(options.allow_origins, "*")
+        let is_allowed = is_wildcard or contains_string(options.allow_origins, origin)
+        let req_method = ctx.req.headers.get("Access-Control-Request-Method") orelse ""
+        let is_preflight = ctx.req.method == "OPTIONS" and string::len(req_method) > 0
+
+        if !is_allowed then
+            if is_preflight then
+                return http::status(204)
+            end
+            return next(ctx)
+        end
+
+        if is_preflight then
+            let mut res = http::status(204)
+            apply_origin_headers(res, origin, is_wildcard, options)
+            apply_preflight_headers(res, ctx, options)
+            return res
+        end
+
+        let mut res = next(ctx)
+        apply_origin_headers(res, origin, is_wildcard, options)
+        if array::len(options.expose_headers) > 0 then
+            res.headers.set("Access-Control-Expose-Headers", string::join(options.expose_headers, ", "))
+        end
+        return res
+    end
+end
+
+func ~resolve_request_id(incoming: string, generator: ?func() -> string) -> string
+    if string::len(incoming) > 0 then
+        return incoming
+    end
+    if generator != null then
+        let make_id = generator orelse return generate_hex_id()
+        return make_id()
+    end
+    return generate_hex_id()
+end
+
+func ~generate_hex_id() -> string
+    let raw = random::bytes(16) catch return "${time::now_ms()}"
+    return encoding::to_hex(raw)
+end
+
+func ~format_log_line(ctx: context::Context, status: int, elapsed_ms: int, request_id_key: string) -> string
+    let req_id = ctx.get(request_id_key) orelse ""
+    if string::len(req_id) > 0 then
+        return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed_ms}ms [${req_id}]"
+    end
+    return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed_ms}ms"
+end
+
+func ~write_log_line(sink: ?func(string) -> void, line: string) -> void
+    if sink != null then
+        let write = sink orelse return
+        write(line)
+        return
+    end
+    io::println(line)
+end
+
+func ~apply_origin_headers(
+    mut res: http::Response,
+    origin: string,
+    is_wildcard: bool,
+    options: CorsOptions
+) -> void
+    let should_use_star = is_wildcard and !options.allow_credentials
+    if should_use_star then
+        res.headers.set("Access-Control-Allow-Origin", "*")
+    else
+        res.headers.set("Access-Control-Allow-Origin", origin)
+        append_vary(res, "Origin")
+    end
+
+    if options.allow_credentials then
+        res.headers.set("Access-Control-Allow-Credentials", "true")
+    end
+end
+
+func ~apply_preflight_headers(
+    mut res: http::Response,
+    ctx: context::Context,
+    options: CorsOptions
+) -> void
+    if array::len(options.allow_methods) > 0 then
+        res.headers.set("Access-Control-Allow-Methods", string::join(options.allow_methods, ", "))
+    end
+
+    if array::len(options.allow_headers) > 0 then
+        res.headers.set("Access-Control-Allow-Headers", string::join(options.allow_headers, ", "))
+    else
+        let requested_headers = ctx.req.headers.get("Access-Control-Request-Headers") orelse ""
+        if string::len(requested_headers) > 0 then
+            res.headers.set("Access-Control-Allow-Headers", requested_headers)
+            append_vary(res, "Access-Control-Request-Headers")
+        end
+    end
+
+    append_vary(res, "Access-Control-Request-Method")
+
+    if options.max_age > 0 then
+        res.headers.set("Access-Control-Max-Age", "${options.max_age}")
+    end
+end
+
+func ~append_vary(mut res: http::Response, value: string) -> void
+    let existing = res.headers.get("Vary") orelse ""
+    if string::len(existing) == 0 then
+        res.headers.set("Vary", value)
+        return
+    end
+    if string::find(existing, value) != null then
+        return
+    end
+    res.headers.set("Vary", "${existing}, ${value}")
+end
+
+func ~contains_string(items: []string, target: string) -> bool
+    let mut i = 0
+    let count = array::len(items)
+    for i < count do
+        if items[i] == target then
+            return true
+        end
+        i = i + 1
+    end
+    return false
+end

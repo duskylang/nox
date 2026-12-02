@@ -1,0 +1,162 @@
+import "std/fs"
+import "std/http"
+import "std/io"
+import "std/string"
+import "@/src/context"
+import "@/src/nox"
+
+func run() -> void
+    let dir = "/tmp/nox_static_test_fixtures"
+    setup_fixtures(dir)
+
+    test_prefixed_static_over_http(dir)
+    test_root_static_and_no_index(dir)
+
+    cleanup_fixtures(dir)
+    io::println("static_test: ok")
+end
+
+func ~test_prefixed_static_over_http(dir: string) -> void
+    let app = nox::empty(on_not_found = func(mut ctx: context::Context) -> http::Response
+        return http::text("missing:${ctx.req.path}", status = 404)
+    end)
+    app.static("/assets", dir)
+
+    let server = http::listen("127.0.0.1", 0) catch err then
+        assert(false, "failed to listen for static test")
+        return
+    end
+    let port = server.port()
+    let handler = app.handler()
+    let _ = spawn(func() -> void
+        server.serve(handler)
+    end)
+
+    let base = "http://127.0.0.1:${port}"
+
+    let js_res = http::request("${base}/assets/app.js", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /assets/app.js failed")
+        return
+    end
+    assert(js_res.status == 200, "expected 200 for /assets/app.js")
+    assert(string::find(js_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected javascript content-type")
+    assert((js_res.text() catch "") == "console.log('nox')", "expected app.js contents")
+
+    let head_res = http::request("${base}/assets/app.js", method = "HEAD") catch err then
+        server.close()
+        assert(false, "HEAD /assets/app.js failed")
+        return
+    end
+    assert(head_res.status == 200, "expected 200 for HEAD /assets/app.js")
+    assert(string::find(head_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected content-type on HEAD")
+    assert((head_res.text() catch "") == "", "expected empty body on HEAD")
+
+    let idx_no_slash = http::request("${base}/assets", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /assets failed")
+        return
+    end
+    assert(idx_no_slash.status == 200, "expected 200 for /assets")
+    assert((idx_no_slash.text() catch "") == "<h1>root</h1>", "expected root index.html")
+
+    let idx_slash = http::request("${base}/assets/", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /assets/ failed")
+        return
+    end
+    assert(idx_slash.status == 200, "expected 200 for /assets/")
+    assert((idx_slash.text() catch "") == "<h1>root</h1>", "expected root index.html with slash")
+
+    let sub_idx = http::request("${base}/assets/sub/", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /assets/sub/ failed")
+        return
+    end
+    assert(sub_idx.status == 200, "expected 200 for /assets/sub/")
+    assert((sub_idx.text() catch "") == "<h1>sub</h1>", "expected sub index.html")
+
+    let traversal = app.dispatch(http::test_request("/assets/../etc/passwd"))
+    assert(traversal.status == 404, "expected 404 for path traversal")
+    assert((traversal.text() catch "") == "missing:/assets/../etc/passwd", "expected custom on_not_found")
+
+    let absent = http::request("${base}/assets/nope.txt", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /assets/nope.txt failed")
+        return
+    end
+    assert(absent.status == 404, "expected 404 for missing file")
+
+    server.close()
+end
+
+func ~test_root_static_and_no_index(dir: string) -> void
+    let root_app = nox::empty()
+    root_app.static("/", dir)
+
+    let server = http::listen("127.0.0.1", 0) catch err then
+        assert(false, "failed to listen for root static test")
+        return
+    end
+    let port = server.port()
+    let handler = root_app.handler()
+    let _ = spawn(func() -> void
+        server.serve(handler)
+    end)
+
+    let base = "http://127.0.0.1:${port}"
+
+    let root_idx = http::request("${base}/", method = "GET") catch err then
+        server.close()
+        assert(false, "GET / failed")
+        return
+    end
+    assert(root_idx.status == 200, "expected 200 for /")
+    assert((root_idx.text() catch "") == "<h1>root</h1>", "expected root index.html")
+
+    let note = http::request("${base}/sub/note.txt", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /sub/note.txt failed")
+        return
+    end
+    assert(note.status == 200, "expected 200 for /sub/note.txt")
+    assert((note.text() catch "") == "hello", "expected note.txt contents")
+
+    server.close()
+
+    let no_index_app = nox::empty()
+    no_index_app.static("/files", dir, index = "")
+    let dir_res = no_index_app.dispatch(http::test_request("/files/"))
+    assert(dir_res.status == 404, "expected 404 when index is disabled")
+    let file_res = no_index_app.dispatch(http::test_request("/files/sub/note.txt"))
+    assert(file_res.status == 200, "expected 200 for file when index is disabled")
+end
+
+func ~setup_fixtures(dir: string) -> void
+    fs::make_dir("${dir}/sub", recursive = true) catch err then
+        assert(false, "failed to create fixture dirs")
+        return
+    end
+    fs::write("${dir}/index.html", "<h1>root</h1>") catch err then
+        assert(false, "failed to write root index.html")
+        return
+    end
+    fs::write("${dir}/app.js", "console.log('nox')") catch err then
+        assert(false, "failed to write app.js")
+        return
+    end
+    fs::write("${dir}/sub/index.html", "<h1>sub</h1>") catch err then
+        assert(false, "failed to write sub/index.html")
+        return
+    end
+    fs::write("${dir}/sub/note.txt", "hello") catch err then
+        assert(false, "failed to write sub/note.txt")
+        return
+    end
+end
+
+func ~cleanup_fixtures(dir: string) -> void
+    fs::delete(dir, recursive = true) catch err then
+        return
+    end
+end

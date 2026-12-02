@@ -1,7 +1,9 @@
 import "std/array"
+import "std/fs"
 import "std/http"
 import "std/string"
 import "@/src/context"
+import "@/src/middleware"
 import "@/src/router"
 
 struct Empty
@@ -138,6 +140,39 @@ struct App[S, E: error]
 
     func head(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
         self.add_route("HEAD", path, handler)
+    end
+
+    func static(self: App[S, E], prefix: string, dir: string, index: string = "index.html") -> void
+        let on_not_found = self.on_not_found
+        let get_handler: func(mut context::Context, S) -> E!http::Response = func(
+            mut ctx: context::Context,
+            state: S
+        ) -> E!http::Response
+            let rel = ctx.param("filepath") orelse ""
+            return serve_static_file(ctx, dir, rel, index, false, on_not_found)
+        end
+        let head_handler: func(mut context::Context, S) -> E!http::Response = func(
+            mut ctx: context::Context,
+            state: S
+        ) -> E!http::Response
+            let rel = ctx.param("filepath") orelse ""
+            return serve_static_file(ctx, dir, rel, index, true, on_not_found)
+        end
+
+        let is_root = string::len(prefix) == 0 or prefix == "/"
+        if is_root then
+            self.add_route("GET", "/*filepath", get_handler)
+            self.add_route("HEAD", "/*filepath", head_handler)
+            return
+        end
+
+        let clean_prefix = strip_trailing_slash(prefix)
+        self.add_route("GET", "${clean_prefix}/*filepath", get_handler)
+        self.add_route("HEAD", "${clean_prefix}/*filepath", head_handler)
+        if string::len(index) > 0 then
+            self.add_route("GET", clean_prefix, get_handler)
+            self.add_route("HEAD", clean_prefix, head_handler)
+        end
     end
 
     func dispatch(self: App[S, E], req: http::Request) -> http::Response
@@ -525,6 +560,89 @@ end
 
 func json[T](value: T, status: int = 200) -> http::Response
     return context::json[T](value, status = status)
+end
+
+func request_id(
+    header: string = "X-Request-Id",
+    context_key: string = "request_id",
+    generator: ?func() -> string = null
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return middleware::request_id(header = header, context_key = context_key, generator = generator)
+end
+
+func logger(
+    sink: ?func(string) -> void = null,
+    request_id_key: string = "request_id"
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return middleware::logger(sink = sink, request_id_key = request_id_key)
+end
+
+func cors(
+    options: middleware::CorsOptions = middleware::CorsOptions.defaults()
+) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    return middleware::cors(options = options)
+end
+
+func ~serve_static_file(
+    mut ctx: context::Context,
+    dir: string,
+    rel_path: string,
+    index: string,
+    is_head: bool,
+    on_not_found: ?func(mut context::Context) -> http::Response
+) -> http::Response
+    let target_path = resolve_static_target(dir, rel_path, index) orelse return not_found_response(ctx, on_not_found)
+    let content_type = http::content_type_of(target_path)
+    if is_head then
+        let mut res = http::status(200)
+        res.headers.set("Content-Type", content_type)
+        return res
+    end
+    return http::file(target_path, content_type) catch return not_found_response(ctx, on_not_found)
+end
+
+func ~resolve_static_target(dir: string, rel_path: string, index: string) -> ?string
+    if string::len(rel_path) == 0 then
+        if string::len(index) == 0 then
+            return null
+        end
+        let index_path = fs::resolve_under(dir, index) catch return null
+        let st = fs::stat(index_path) catch return null
+        if !st.is_file then
+            return null
+        end
+        return index_path
+    end
+
+    let resolved = fs::resolve_under(dir, rel_path) catch return null
+    let st = fs::stat(resolved) catch return null
+    if st.is_dir then
+        if string::len(index) == 0 then
+            return null
+        end
+        let index_path = fs::resolve_under(resolved, index) catch return null
+        let idx_st = fs::stat(index_path) catch return null
+        if !idx_st.is_file then
+            return null
+        end
+        return index_path
+    end
+
+    if !st.is_file then
+        return null
+    end
+    return resolved
+end
+
+func ~not_found_response(
+    mut ctx: context::Context,
+    on_not_found: ?func(mut context::Context) -> http::Response
+) -> http::Response
+    if on_not_found != null then
+        let fallback = on_not_found orelse return http::status(404)
+        return fallback(ctx)
+    end
+    return http::status(404)
 end
 
 func ~join_paths(prefix: string, path: string) -> string
