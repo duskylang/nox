@@ -37,6 +37,7 @@ func run() -> void
     test_intercept_and_use_order()
     test_with_transforms_and_error_handling()
     test_standalone_router_mounting()
+    test_auto_head_fallback()
     io::println("app_test: ok")
 end
 
@@ -248,6 +249,39 @@ func ~test_standalone_router_mounting() -> void
 
     let item_res = app.dispatch(http::test_request("/api/users/7", headers = {"X-User": "grace"}))
     assert_response(item_res, 200, "item:grace:7")
+end
+
+func ~test_auto_head_fallback() -> void
+    let app = nox::empty()
+    app.get("/doc/:id", func(mut ctx, state)
+        let mut res = http::text("doc:${ctx.param("id") orelse ""}")
+        res.headers.set("X-Doc", "yes")
+        return res
+    end)
+    app.head("/explicit", func(mut ctx, state)
+        let mut res = http::status(204)
+        res.headers.set("X-Explicit", "1")
+        return res
+    end)
+    app.get("/explicit", func(mut ctx, state)
+        return http::text("get body")
+    end)
+
+    let auto_res = app.dispatch(http::test_request("/doc/5", method = "HEAD"))
+    assert(auto_res.status == 200, "expected auto HEAD 200")
+    assert((auto_res.headers.get("X-Doc") orelse "") == "yes", "expected headers preserved on auto HEAD")
+    assert((auto_res.text() catch "") == "", "expected empty body on auto HEAD")
+
+    let explicit_res = app.dispatch(http::test_request("/explicit", method = "HEAD"))
+    assert(explicit_res.status == 204, "expected explicit HEAD to take precedence")
+    assert((explicit_res.headers.get("X-Explicit") orelse "") == "1", "expected explicit HEAD header")
+
+    let disabled = nox::empty(auto_head = false)
+    disabled.get("/only-get", func(mut ctx, state)
+        return http::text("hi")
+    end)
+    let no_head = disabled.dispatch(http::test_request("/only-get", method = "HEAD"))
+    assert(no_head.status == 405, "expected 405 when auto_head is false")
 end
 
 func ~handle_health(mut ctx: context::Context, state: Deps) -> none!http::Response

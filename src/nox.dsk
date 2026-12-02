@@ -23,12 +23,14 @@ struct App[S, E: error]
     ~on_error: ?func(mut context::Context, E) -> http::Response
     ~on_not_found: ?func(mut context::Context) -> http::Response
     ~on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response
+    ~auto_head: bool
 
     func init(
         state: S,
         on_error: ?func(mut context::Context, E) -> http::Response = null,
         on_not_found: ?func(mut context::Context) -> http::Response = null,
-        on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null
+        on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null,
+        auto_head: bool = true
     ) -> App[S, E]
         let mut tree = router::RouteTree[func(mut context::Context) -> E!http::Response].init()
         let register: func(string, string, func(mut context::Context) -> E!http::Response) -> void = func(
@@ -57,7 +59,8 @@ struct App[S, E: error]
             intercept_chain = intercept_chain,
             on_error = on_error,
             on_not_found = on_not_found,
-            on_method_not_allowed = on_method_not_allowed
+            on_method_not_allowed = on_method_not_allowed,
+            auto_head = auto_head
         )
     end
 
@@ -219,6 +222,26 @@ struct App[S, E: error]
             end
         end
         method_not_allowed: methods then
+            let should_fallback_head = self.auto_head and ctx.req.method == "HEAD"
+            if should_fallback_head then
+                let get_match = self.tree.lookup("GET", ctx.req.path)
+                when get_match
+                found: hit then
+                    ctx.set_params(hit.params)
+                    let res = hit.handler(ctx) catch err then
+                        let error_handler = self.on_error
+                        if error_handler != null then
+                            let mapper = error_handler orelse return strip_body(http::status(500))
+                            return strip_body(mapper(ctx, err))
+                        end
+                        return strip_body(http::status(500))
+                    end
+                    return strip_body(res)
+                end
+                else then
+                end
+                end
+            end
             let allow_header = string::join(methods, ", ")
             let mna_handler = self.on_method_not_allowed
             if mna_handler != null then
@@ -565,12 +588,14 @@ end
 
 func empty(
     on_not_found: ?func(mut context::Context) -> http::Response = null,
-    on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null
+    on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null,
+    auto_head: bool = true
 ) -> App[Empty, none]
     return App[Empty, none].init(
         Empty(),
         on_not_found = on_not_found,
-        on_method_not_allowed = on_method_not_allowed
+        on_method_not_allowed = on_method_not_allowed,
+        auto_head = auto_head
     )
 end
 
@@ -648,6 +673,12 @@ func ~resolve_static_target(dir: string, rel_path: string, index: string) -> ?st
         return null
     end
     return resolved
+end
+
+func ~strip_body(res: http::Response) -> http::Response
+    let mut empty_res = http::status(res.status)
+    empty_res.headers = copy(res.headers)
+    return empty_res
 end
 
 func ~default_method_not_allowed(allow_header: string) -> http::Response
