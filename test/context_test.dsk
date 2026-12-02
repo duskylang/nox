@@ -1,0 +1,108 @@
+import "std/array"
+import "std/http"
+import "std/io"
+import "@/src/context"
+
+struct ~CreateUser
+    name: string
+    age: int
+end
+
+func run() -> void
+    test_params()
+    test_query_lazy_parsing()
+    test_json_body_and_response()
+    test_metadata_values()
+    io::println("context_test: ok")
+end
+
+func ~test_params() -> void
+    let req = http::test_request("/users/42")
+    let mut ctx = context::new_context(req)
+    ctx.set_params({"id": "42", "slug": "hello"})
+
+    assert((ctx.param("id") orelse "") == "42", "expected param id=42")
+    assert(ctx.param("missing") == null, "expected missing param to be null")
+
+    let id = ctx.param_int("id") catch -1
+    assert(id == 42, "expected param_int id=42")
+
+    assert(is_param_error(ctx, "missing", context::ParamError.missing_param), "expected missing_param error")
+    assert(is_param_error(ctx, "slug", context::ParamError.invalid_int), "expected invalid_int error")
+end
+
+func ~test_query_lazy_parsing() -> void
+    let req = http::test_request("/search?q=hello+world&tag=a&tag=b&page=3&bad=xyz")
+    let mut ctx = context::new_context(req)
+
+    assert((ctx.query("q") orelse "") == "hello world", "expected decoded q")
+    assert(ctx.query("none") == null, "expected null for absent query key")
+
+    let tags = ctx.query_all("tag")
+    assert(array::len(tags) == 2, "expected 2 tags")
+    assert(tags[0] == "a" and tags[1] == "b", "expected tag values a and b")
+
+    let absent_tags = ctx.query_all("missing")
+    assert(array::len(absent_tags) == 0, "expected empty slice for missing query_all")
+
+    let page = ctx.query_int("page") catch null
+    assert((page orelse -1) == 3, "expected page=3")
+
+    let absent_page = ctx.query_int("offset") catch -1
+    assert(absent_page == null, "expected null for absent query_int")
+
+    assert(is_query_int_error(ctx, "bad", context::ParamError.invalid_int), "expected invalid_int for bad query_int")
+end
+
+func ~test_json_body_and_response() -> void
+    let req = http::test_request(
+        "/users",
+        method = "POST",
+        body = http::Body(text = "{\"name\":\"Ada\",\"age\":30}")
+    )
+    let ctx = context::new_context(req)
+    let user = context::json_body[CreateUser](ctx) catch CreateUser(name = "", age = 0)
+    assert(user.name == "Ada" and user.age == 30, "expected decoded CreateUser")
+
+    let bad_req = http::test_request(
+        "/users",
+        method = "POST",
+        body = http::Body(text = "{not valid json")
+    )
+    let bad_ctx = context::new_context(bad_req)
+    assert(is_invalid_json_error(bad_ctx), "expected invalid_json error")
+
+    let res = context::json(user, status = 201)
+    assert(res.status == 201, "expected status 201")
+    let body = res.text() catch ""
+    assert(body == "{\"name\":\"Ada\",\"age\":30}", "expected encoded json body, got '${body}'")
+end
+
+func ~test_metadata_values() -> void
+    let req = http::test_request("/")
+    let mut ctx = context::new_context(req)
+    assert(ctx.get("request_id") == null, "expected null initially")
+    ctx.set("request_id", "req-123")
+    assert((ctx.get("request_id") orelse "") == "req-123", "expected req-123")
+end
+
+func ~is_param_error(ctx: context::Context, name: string, expected: context::ParamError) -> bool
+    let _ = ctx.param_int(name) catch err then
+        return err == expected
+    end
+    return false
+end
+
+func ~is_query_int_error(mut ctx: context::Context, name: string, expected: context::ParamError) -> bool
+    let _ = ctx.query_int(name) catch err then
+        return err == expected
+    end
+    return false
+end
+
+func ~is_invalid_json_error(ctx: context::Context) -> bool
+    let _ = context::json_body[CreateUser](ctx) catch err then
+        return err == context::BodyError.invalid_json
+    end
+    return false
+end

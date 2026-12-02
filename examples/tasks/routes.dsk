@@ -1,0 +1,34 @@
+import "std/http"
+import "@/src/context"
+import "@/src/nox"
+import "@/examples/tasks/types"
+
+func tasks_router() -> nox::Router[types::AuthedCtx, types::AppError]
+    let r = nox::new_router[types::AuthedCtx, types::AppError]()
+    r.get("/", list_tasks)
+    r.get("/:id", get_task)
+    r.post("/", create_task)
+    return r
+end
+
+func ~list_tasks(mut ctx: context::Context, state: types::AuthedCtx) -> types::AppError!http::Response
+    let items = [
+        types::TaskItem(id = 1, title = "Write router", owner = state.user),
+        types::TaskItem(id = 2, title = "Ship nox", owner = state.user)
+    ]
+    return nox::json(items)
+end
+
+func ~get_task(mut ctx: context::Context, state: types::AuthedCtx) -> types::AppError!http::Response
+    let id = try ctx.param_int("id")
+    if id != 1 and id != 2 then
+        return types::TaskError.not_found
+    end
+    return nox::json(types::TaskItem(id = id, title = "Task ${id}", owner = state.user))
+end
+
+func ~create_task(mut ctx: context::Context, state: types::AuthedCtx) -> types::AppError!http::Response
+    let input = try nox::json_body[types::CreateTaskInput](ctx)
+    let created = types::TaskItem(id = 3, title = input.title, owner = state.user)
+    return nox::json(created, status = 201)
+end

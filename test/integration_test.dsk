@@ -1,0 +1,91 @@
+import "std/http"
+import "std/io"
+import "@/src/context"
+import "@/src/nox"
+
+error ~ApiError = context::BodyError | context::ParamError
+
+struct ~UserReply
+    id: int
+    role: string
+end
+
+struct ~EchoInput
+    text: string
+end
+
+func run() -> void
+    let mut app = nox::app[nox::Empty, ApiError](nox::Empty(), on_error = map_error)
+    app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
+        let mut res = next(ctx)
+        res.headers.set("X-Powered-By", "nox")
+        return res
+    end)
+
+    app.get("/users/:id", func(mut ctx, state)
+        let id = try ctx.param_int("id")
+        let role = ctx.query("role") orelse "guest"
+        return nox::json(UserReply(id = id, role = role))
+    end)
+
+    app.post("/echo", func(mut ctx, state)
+        let payload = try nox::json_body[EchoInput](ctx)
+        return nox::json(payload, status = 201)
+    end)
+
+    let server = http::listen("127.0.0.1", 0) catch err then
+        assert(false, "failed to listen on loopback")
+        return
+    end
+    let port = server.port()
+    let handler = app.handler()
+    let _ = spawn(func() -> void
+        server.serve(handler)
+    end)
+
+    let base = "http://127.0.0.1:${port}"
+
+    let r1 = http::request("${base}/users/42?role=admin", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /users/42 failed")
+        return
+    end
+    assert(r1.status == 200, "expected 200 for GET /users/42")
+    assert((r1.headers.get("X-Powered-By") orelse "") == "nox", "expected X-Powered-By header")
+    assert((r1.text() catch "") == "{\"id\":42,\"role\":\"admin\"}", "expected UserReply JSON")
+
+    let r2 = http::request(
+        "${base}/echo",
+        method = "POST",
+        headers = {"Content-Type": "application/json"},
+        body = http::Body(text = "{\"text\":\"hello nox\"}")
+    ) catch err then
+        server.close()
+        assert(false, "POST /echo failed")
+        return
+    end
+    assert(r2.status == 201, "expected 201 for POST /echo")
+    assert((r2.text() catch "") == "{\"text\":\"hello nox\"}", "expected echoed JSON")
+
+    let r3 = http::request("${base}/echo", method = "DELETE") catch err then
+        server.close()
+        assert(false, "DELETE /echo failed")
+        return
+    end
+    assert(r3.status == 405, "expected 405 for DELETE /echo")
+    assert((r3.headers.get("Allow") orelse "") == "POST", "expected Allow: POST")
+
+    let r4 = http::request("${base}/missing", method = "GET") catch err then
+        server.close()
+        assert(false, "GET /missing failed")
+        return
+    end
+    assert(r4.status == 404, "expected 404 for GET /missing")
+
+    server.close()
+    io::println("integration_test: ok")
+end
+
+func ~map_error(mut ctx: context::Context, err: ApiError) -> http::Response
+    return http::text("bad request", status = 400)
+end

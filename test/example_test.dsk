@@ -1,0 +1,36 @@
+import "std/http"
+import "std/io"
+import "@/examples/tasks/app" as tasks_app
+
+func run() -> void
+    let app = tasks_app::build_app()
+
+    let health = app.dispatch(http::test_request("/health"))
+    assert(health.status == 200, "expected 200 for /health")
+    assert((health.headers.get("X-Framework") orelse "") == "nox", "expected X-Framework header")
+    assert((health.text() catch "") == "{\"service\":\"tasks-api\",\"status\":\"ok\"}", "expected health payload")
+
+    let unauth = app.dispatch(http::test_request("/api/tasks"))
+    assert(unauth.status == 401, "expected 401 without X-User")
+
+    let list = app.dispatch(http::test_request("/api/tasks", headers = {"X-User": "ada"}))
+    assert(list.status == 200, "expected 200 for GET /api/tasks")
+
+    let item = app.dispatch(http::test_request("/api/tasks/1", headers = {"X-User": "ada"}))
+    assert(item.status == 200, "expected 200 for GET /api/tasks/1")
+    assert((item.text() catch "") == "{\"id\":1,\"title\":\"Task 1\",\"owner\":\"ada\"}", "expected task 1")
+
+    let missing = app.dispatch(http::test_request("/api/tasks/99", headers = {"X-User": "ada"}))
+    assert(missing.status == 404, "expected 404 for unknown task")
+
+    let created = app.dispatch(http::test_request(
+        "/api/tasks",
+        method = "POST",
+        headers = {"X-User": "ada"},
+        body = http::Body(text = "{\"title\":\"Write docs\"}")
+    ))
+    assert(created.status == 201, "expected 201 for POST /api/tasks")
+    assert((created.text() catch "") == "{\"id\":3,\"title\":\"Write docs\",\"owner\":\"ada\"}", "expected created task")
+
+    io::println("example_test: ok")
+end

@@ -1,0 +1,557 @@
+import "std/array"
+import "std/http"
+import "std/string"
+import "@/src/context"
+import "@/src/router"
+
+struct Empty
+end
+
+struct ~RouteEntry[S, E: error]
+    method: string
+    path: string
+    handler: func(mut context::Context, S) -> E!http::Response
+end
+
+struct App[S, E: error]
+    ~tree: router::RouteTree[func(mut context::Context) -> E!http::Response]
+    ~register: func(string, string, func(mut context::Context) -> E!http::Response) -> void
+    ~run: func(mut context::Context, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+    ~intercept_chain: func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    ~on_error: ?func(mut context::Context, E) -> http::Response
+    ~on_not_found: ?func(mut context::Context) -> http::Response
+
+    func intercept(
+        mut self: App[S, E],
+        mw: func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
+    ) -> void
+        let prev = self.intercept_chain
+        self.intercept_chain = func(
+            mut ctx: context::Context,
+            final_next: func(mut context::Context) -> http::Response
+        ) -> http::Response
+            return prev(ctx, func(mut inner_ctx: context::Context) -> http::Response
+                return mw(inner_ctx, final_next)
+            end)
+        end
+    end
+
+    func use(
+        mut self: App[S, E],
+        mw: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+    ) -> void
+        let prev = self.run
+        self.run = func(
+            mut ctx: context::Context,
+            next: func(mut context::Context, S) -> E!http::Response
+        ) -> E!http::Response
+            return try prev(ctx, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+                return try mw(inner_ctx, state, next)
+            end)
+        end
+    end
+
+    func group(self: App[S, E], prefix: string) -> Group[S, E]
+        return Group[S, E](
+            prefix = prefix,
+            register = self.register,
+            run = self.run
+        )
+    end
+
+    func route(self: App[S, E], prefix: string, sub: Router[S, E]) -> void
+        let count = array::len(sub.entries)
+        let mut i = 0
+        for i < count do
+            let entry = sub.entries[i]
+            let full_path = join_paths(prefix, entry.path)
+            self.add_route(entry.method, full_path, entry.handler)
+            i = i + 1
+        end
+    end
+
+    func get(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("GET", path, handler)
+    end
+
+    func post(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("POST", path, handler)
+    end
+
+    func put(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PUT", path, handler)
+    end
+
+    func patch(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PATCH", path, handler)
+    end
+
+    func delete(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("DELETE", path, handler)
+    end
+
+    func options(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("OPTIONS", path, handler)
+    end
+
+    func head(self: App[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("HEAD", path, handler)
+    end
+
+    func dispatch(self: App[S, E], req: http::Request) -> http::Response
+        let mut ctx = context::new_context(req)
+        return self.intercept_chain(ctx, func(mut inner_ctx: context::Context) -> http::Response
+            return self.dispatch_route(inner_ctx)
+        end)
+    end
+
+    func handler(self: App[S, E]) -> func(http::Request) -> none!http::Response
+        return func(req: http::Request) -> none!http::Response
+            return self.dispatch(req)
+        end
+    end
+
+    func listen(self: App[S, E], host: string, port: int) -> http::HttpError!void
+        let server = try http::listen(host, port)
+        server.serve(self.handler())
+    end
+
+    func ~add_route(self: App[S, E], method: string, path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        let run = self.run
+        let wrapped: func(mut context::Context) -> E!http::Response = func(mut ctx: context::Context) -> E!http::Response
+            return try run(ctx, handler)
+        end
+        self.register(method, path, wrapped)
+    end
+
+    func ~dispatch_route(self: App[S, E], mut ctx: context::Context) -> http::Response
+        let matched = self.tree.lookup(ctx.req.method, ctx.req.path)
+        when matched
+        found: hit then
+            ctx.set_params(hit.params)
+            return hit.handler(ctx) catch err then
+                let error_handler = self.on_error
+                if error_handler != null then
+                    let mapper = error_handler orelse return http::status(500)
+                    return mapper(ctx, err)
+                end
+                return http::status(500)
+            end
+        end
+        method_not_allowed: methods then
+            let mut res = http::status(405)
+            res.headers.set("Allow", string::join(methods, ", "))
+            return res
+        end
+        not_found then
+            let not_found_handler = self.on_not_found
+            if not_found_handler != null then
+                let fallback = not_found_handler orelse return http::status(404)
+                return fallback(ctx)
+            end
+            return http::status(404)
+        end
+        end
+    end
+end
+
+struct Group[S, E: error]
+    ~prefix: string
+    ~register: func(string, string, func(mut context::Context) -> E!http::Response) -> void
+    ~run: func(mut context::Context, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+
+    func use(
+        mut self: Group[S, E],
+        mw: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+    ) -> void
+        let prev = self.run
+        self.run = func(
+            mut ctx: context::Context,
+            next: func(mut context::Context, S) -> E!http::Response
+        ) -> E!http::Response
+            return try prev(ctx, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+                return try mw(inner_ctx, state, next)
+            end)
+        end
+    end
+
+    func group(self: Group[S, E], prefix: string) -> Group[S, E]
+        return Group[S, E](
+            prefix = join_paths(self.prefix, prefix),
+            register = self.register,
+            run = self.run
+        )
+    end
+
+    func route(self: Group[S, E], prefix: string, sub: Router[S, E]) -> void
+        let base = join_paths(self.prefix, prefix)
+        let count = array::len(sub.entries)
+        let mut i = 0
+        for i < count do
+            let entry = sub.entries[i]
+            let full_path = join_paths(base, entry.path)
+            self.add_route(entry.method, full_path, entry.handler)
+            i = i + 1
+        end
+    end
+
+    func get(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("GET", join_paths(self.prefix, path), handler)
+    end
+
+    func post(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("POST", join_paths(self.prefix, path), handler)
+    end
+
+    func put(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PUT", join_paths(self.prefix, path), handler)
+    end
+
+    func patch(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PATCH", join_paths(self.prefix, path), handler)
+    end
+
+    func delete(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("DELETE", join_paths(self.prefix, path), handler)
+    end
+
+    func options(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("OPTIONS", join_paths(self.prefix, path), handler)
+    end
+
+    func head(self: Group[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("HEAD", join_paths(self.prefix, path), handler)
+    end
+
+    func ~add_route(self: Group[S, E], method: string, path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        let run = self.run
+        let wrapped: func(mut context::Context) -> E!http::Response = func(mut ctx: context::Context) -> E!http::Response
+            return try run(ctx, handler)
+        end
+        self.register(method, path, wrapped)
+    end
+end
+
+struct Router[S, E: error]
+    ~entries: []RouteEntry[S, E]
+    ~prefix: string
+    ~append_entry: func(RouteEntry[S, E]) -> void
+    ~run: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+
+    func use(
+        mut self: Router[S, E],
+        mw: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+    ) -> void
+        let prev = self.run
+        self.run = func(
+            mut ctx: context::Context,
+            state: S,
+            next: func(mut context::Context, S) -> E!http::Response
+        ) -> E!http::Response
+            return try prev(ctx, state, func(mut inner_ctx: context::Context, inner_state: S) -> E!http::Response
+                return try mw(inner_ctx, inner_state, next)
+            end)
+        end
+    end
+
+    func group(self: Router[S, E], prefix: string) -> Router[S, E]
+        return Router[S, E](
+            entries = self.entries,
+            prefix = join_paths(self.prefix, prefix),
+            append_entry = self.append_entry,
+            run = self.run
+        )
+    end
+
+    func route(self: Router[S, E], prefix: string, sub: Router[S, E]) -> void
+        let base = join_paths(self.prefix, prefix)
+        let count = array::len(sub.entries)
+        let mut i = 0
+        for i < count do
+            let entry = sub.entries[i]
+            let full_path = join_paths(base, entry.path)
+            self.add_route(entry.method, full_path, entry.handler)
+            i = i + 1
+        end
+    end
+
+    func get(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("GET", join_paths(self.prefix, path), handler)
+    end
+
+    func post(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("POST", join_paths(self.prefix, path), handler)
+    end
+
+    func put(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PUT", join_paths(self.prefix, path), handler)
+    end
+
+    func patch(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PATCH", join_paths(self.prefix, path), handler)
+    end
+
+    func delete(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("DELETE", join_paths(self.prefix, path), handler)
+    end
+
+    func options(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("OPTIONS", join_paths(self.prefix, path), handler)
+    end
+
+    func head(self: Router[S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("HEAD", join_paths(self.prefix, path), handler)
+    end
+
+    func ~add_route(self: Router[S, E], method: string, path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        let run = self.run
+        let wrapped: func(mut context::Context, S) -> E!http::Response = func(mut ctx: context::Context, state: S) -> E!http::Response
+            return try run(ctx, state, handler)
+        end
+        self.append_entry(RouteEntry[S, E](method = method, path = path, handler = wrapped))
+    end
+end
+
+struct ScopedRouter[RootS, S, E: error]
+    ~prefix: string
+    ~append_entry: func(RouteEntry[RootS, E]) -> void
+    ~run: func(mut context::Context, RootS, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+
+    func use(
+        mut self: ScopedRouter[RootS, S, E],
+        mw: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response
+    ) -> void
+        let prev = self.run
+        self.run = func(
+            mut ctx: context::Context,
+            root_state: RootS,
+            next: func(mut context::Context, S) -> E!http::Response
+        ) -> E!http::Response
+            return try prev(ctx, root_state, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+                return try mw(inner_ctx, state, next)
+            end)
+        end
+    end
+
+    func group(self: ScopedRouter[RootS, S, E], prefix: string) -> ScopedRouter[RootS, S, E]
+        return ScopedRouter[RootS, S, E](
+            prefix = join_paths(self.prefix, prefix),
+            append_entry = self.append_entry,
+            run = self.run
+        )
+    end
+
+    func route(self: ScopedRouter[RootS, S, E], prefix: string, sub: Router[S, E]) -> void
+        let base = join_paths(self.prefix, prefix)
+        let count = array::len(sub.entries)
+        let mut i = 0
+        for i < count do
+            let entry = sub.entries[i]
+            let full_path = join_paths(base, entry.path)
+            self.add_route(entry.method, full_path, entry.handler)
+            i = i + 1
+        end
+    end
+
+    func get(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("GET", join_paths(self.prefix, path), handler)
+    end
+
+    func post(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("POST", join_paths(self.prefix, path), handler)
+    end
+
+    func put(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PUT", join_paths(self.prefix, path), handler)
+    end
+
+    func patch(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("PATCH", join_paths(self.prefix, path), handler)
+    end
+
+    func delete(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("DELETE", join_paths(self.prefix, path), handler)
+    end
+
+    func options(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("OPTIONS", join_paths(self.prefix, path), handler)
+    end
+
+    func head(self: ScopedRouter[RootS, S, E], path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        self.add_route("HEAD", join_paths(self.prefix, path), handler)
+    end
+
+    func ~add_route(self: ScopedRouter[RootS, S, E], method: string, path: string, handler: func(mut context::Context, S) -> E!http::Response) -> void
+        let run = self.run
+        let wrapped: func(mut context::Context, RootS) -> E!http::Response = func(mut ctx: context::Context, root_state: RootS) -> E!http::Response
+            return try run(ctx, root_state, handler)
+        end
+        self.append_entry(RouteEntry[RootS, E](method = method, path = path, handler = wrapped))
+    end
+end
+
+func app[S, E: error](
+    state: S,
+    on_error: ?func(mut context::Context, E) -> http::Response = null,
+    on_not_found: ?func(mut context::Context) -> http::Response = null
+) -> App[S, E]
+    let mut tree = router::new_tree[func(mut context::Context) -> E!http::Response]()
+    let register: func(string, string, func(mut context::Context) -> E!http::Response) -> void = func(
+        method: string,
+        path: string,
+        handler: func(mut context::Context) -> E!http::Response
+    ) -> void
+        tree.insert(method, path, handler)
+    end
+    let run: func(mut context::Context, func(mut context::Context, S) -> E!http::Response) -> E!http::Response = func(
+        mut ctx: context::Context,
+        next: func(mut context::Context, S) -> E!http::Response
+    ) -> E!http::Response
+        return try next(ctx, state)
+    end
+    let intercept_chain: func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response = func(
+        mut ctx: context::Context,
+        next: func(mut context::Context) -> http::Response
+    ) -> http::Response
+        return next(ctx)
+    end
+    return App[S, E](
+        tree = tree,
+        register = register,
+        run = run,
+        intercept_chain = intercept_chain,
+        on_error = on_error,
+        on_not_found = on_not_found
+    )
+end
+
+func empty(
+    on_not_found: ?func(mut context::Context) -> http::Response = null
+) -> App[Empty, none]
+    return app[Empty, none](Empty(), on_not_found = on_not_found)
+end
+
+func new_router[S, E: error]() -> Router[S, E]
+    let mut entries: []RouteEntry[S, E] = []
+    let append_entry: func(RouteEntry[S, E]) -> void = func(entry: RouteEntry[S, E]) -> void
+        array::append(entries, copy(entry))
+    end
+    let run: func(mut context::Context, S, func(mut context::Context, S) -> E!http::Response) -> E!http::Response = func(
+        mut ctx: context::Context,
+        state: S,
+        next: func(mut context::Context, S) -> E!http::Response
+    ) -> E!http::Response
+        return try next(ctx, state)
+    end
+    return Router[S, E](
+        entries = entries,
+        prefix = "",
+        append_entry = append_entry,
+        run = run
+    )
+end
+
+func with[S, NextS, E: error](
+    group: Group[S, E],
+    transform: func(mut context::Context, S) -> E!NextS
+) -> Group[NextS, E]
+    let prev = group.run
+    let next_run: func(mut context::Context, func(mut context::Context, NextS) -> E!http::Response) -> E!http::Response = func(
+        mut ctx: context::Context,
+        next: func(mut context::Context, NextS) -> E!http::Response
+    ) -> E!http::Response
+        return try prev(ctx, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+            let next_state = try transform(inner_ctx, state)
+            return try next(inner_ctx, next_state)
+        end)
+    end
+    return Group[NextS, E](
+        prefix = group.prefix,
+        register = group.register,
+        run = next_run
+    )
+end
+
+func with_app[S, NextS, E: error](
+    target: App[S, E],
+    transform: func(mut context::Context, S) -> E!NextS
+) -> Group[NextS, E]
+    return with[S, NextS, E](target.group(""), transform)
+end
+
+func with_router[S, NextS, E: error](
+    target: Router[S, E],
+    transform: func(mut context::Context, S) -> E!NextS
+) -> ScopedRouter[S, NextS, E]
+    let prev = target.run
+    let next_run: func(mut context::Context, S, func(mut context::Context, NextS) -> E!http::Response) -> E!http::Response = func(
+        mut ctx: context::Context,
+        root_state: S,
+        next: func(mut context::Context, NextS) -> E!http::Response
+    ) -> E!http::Response
+        return try prev(ctx, root_state, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+            let next_state = try transform(inner_ctx, state)
+            return try next(inner_ctx, next_state)
+        end)
+    end
+    return ScopedRouter[S, NextS, E](
+        prefix = target.prefix,
+        append_entry = target.append_entry,
+        run = next_run
+    )
+end
+
+func with_scoped[RootS, S, NextS, E: error](
+    target: ScopedRouter[RootS, S, E],
+    transform: func(mut context::Context, S) -> E!NextS
+) -> ScopedRouter[RootS, NextS, E]
+    let prev = target.run
+    let next_run: func(mut context::Context, RootS, func(mut context::Context, NextS) -> E!http::Response) -> E!http::Response = func(
+        mut ctx: context::Context,
+        root_state: RootS,
+        next: func(mut context::Context, NextS) -> E!http::Response
+    ) -> E!http::Response
+        return try prev(ctx, root_state, func(mut inner_ctx: context::Context, state: S) -> E!http::Response
+            let next_state = try transform(inner_ctx, state)
+            return try next(inner_ctx, next_state)
+        end)
+    end
+    return ScopedRouter[RootS, NextS, E](
+        prefix = target.prefix,
+        append_entry = target.append_entry,
+        run = next_run
+    )
+end
+
+func json[T](value: T, status: int = 200) -> http::Response
+    return context::json[T](value, status = status)
+end
+
+func json_body[T](ctx: context::Context) -> context::BodyError!T
+    return try context::json_body[T](ctx)
+end
+
+func ~join_paths(prefix: string, path: string) -> string
+    if string::len(prefix) == 0 or prefix == "/" then
+        return path
+    end
+
+    let clean_prefix = strip_trailing_slash(prefix)
+    if string::len(path) == 0 or path == "/" then
+        return clean_prefix
+    end
+
+    if string::starts_with(path, "/") then
+        return "${clean_prefix}${path}"
+    end
+
+    return "${clean_prefix}/${path}"
+end
+
+func ~strip_trailing_slash(path: string) -> string
+    let length = string::len(path)
+    if length > 1 and string::ends_with(path, "/") then
+        return string::slice(path, 0, length - 1) catch path
+    end
+    return path
+end

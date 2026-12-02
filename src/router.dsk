@@ -1,0 +1,276 @@
+import "std/array"
+import "std/map"
+import "std/string"
+
+struct MatchFound[H]
+    handler: H
+    params: map[string, string]
+end
+
+union MatchResult[H]
+    found: MatchFound[H]
+    method_not_allowed: []string
+    not_found
+end
+
+struct ~RouteNode[H]
+    static_children: map[string, int]
+    param_child: int
+    param_name: string
+    wildcard_child: int
+    wildcard_name: string
+    handlers: map[string, H]
+end
+
+struct RouteTree[H]
+    ~nodes: []RouteNode[H]
+
+    func insert(mut self: RouteTree[H], method: string, path: string, handler: H) -> void
+        let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
+        assert(is_valid_path, "nox: route path must start with '/', got '${path}'")
+
+        let segments = split_path(path)
+        let seg_count = array::len(segments)
+        let mut seen_params: map[string, bool] = {}
+        let mut node_idx = 0
+        let mut i = 0
+
+        for i < seg_count do
+            let segment = segments[i]
+            i = i + 1
+
+            if string::starts_with(segment, ":") then
+                let name = string::slice(segment, 1, string::len(segment)) catch ""
+                assert(string::len(name) > 0, "nox: empty parameter name in route '${path}'")
+                let is_dup_param = map::has(seen_params, name)
+                assert(!is_dup_param, "nox: duplicate parameter ':${name}' in route '${path}'")
+                seen_params[name] = true
+                node_idx = self.ensure_param_child(node_idx, name, path)
+                continue
+            end
+
+            if string::starts_with(segment, "*") then
+                let is_last_segment = i == seg_count
+                assert(is_last_segment, "nox: wildcard must be the last segment in route '${path}'")
+                let name = string::slice(segment, 1, string::len(segment)) catch ""
+                assert(string::len(name) > 0, "nox: empty wildcard name in route '${path}'")
+                let is_dup_param = map::has(seen_params, name)
+                assert(!is_dup_param, "nox: duplicate parameter '*${name}' in route '${path}'")
+                seen_params[name] = true
+                node_idx = self.ensure_wildcard_child(node_idx, name, path)
+                continue
+            end
+
+            node_idx = self.ensure_static_child(node_idx, segment)
+        end
+
+        let has_duplicate = map::has(self.nodes[node_idx].handlers, method)
+        assert(!has_duplicate, "nox: duplicate route '${method} ${path}'")
+        self.nodes[node_idx].handlers[method] = handler
+    end
+
+    func lookup(self: RouteTree[H], method: string, path: string) -> MatchResult[H]
+        let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
+        if !is_valid_path then
+            return MatchResult[H](not_found)
+        end
+
+        let segments = split_path(path)
+        let mut params: map[string, string] = {}
+        let mut allowed: []string = []
+
+        let matched = self.search(0, segments, 0, method, params, allowed)
+        if matched != null then
+            let handler = matched orelse return MatchResult[H](not_found)
+            return MatchResult[H](found = MatchFound[H](handler = handler, params = params))
+        end
+
+        if array::len(allowed) > 0 then
+            return MatchResult[H](method_not_allowed = order_methods(allowed))
+        end
+
+        return MatchResult[H](not_found)
+    end
+
+    func ~ensure_static_child(mut self: RouteTree[H], node_idx: int, segment: string) -> int
+        let existing = self.nodes[node_idx].static_children[segment]
+        if existing != null then
+            return existing orelse 0
+        end
+
+        let child_idx = array::len(self.nodes)
+        array::append(self.nodes, new_node[H]())
+        self.nodes[node_idx].static_children[segment] = child_idx
+        return child_idx
+    end
+
+    func ~ensure_param_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
+        let existing_idx = self.nodes[node_idx].param_child
+        if existing_idx == -1 then
+            let child_idx = array::len(self.nodes)
+            array::append(self.nodes, new_node[H]())
+            self.nodes[node_idx].param_child = child_idx
+            self.nodes[node_idx].param_name = name
+            return child_idx
+        end
+
+        let existing_name = self.nodes[node_idx].param_name
+        assert(existing_name == name, "nox: conflicting parameter ':${name}' with existing ':${existing_name}' in route '${path}'")
+        return existing_idx
+    end
+
+    func ~ensure_wildcard_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
+        let existing_idx = self.nodes[node_idx].wildcard_child
+        if existing_idx == -1 then
+            let child_idx = array::len(self.nodes)
+            array::append(self.nodes, new_node[H]())
+            self.nodes[node_idx].wildcard_child = child_idx
+            self.nodes[node_idx].wildcard_name = name
+            return child_idx
+        end
+
+        let existing_name = self.nodes[node_idx].wildcard_name
+        assert(existing_name == name, "nox: conflicting wildcard '*${name}' with existing '*${existing_name}' in route '${path}'")
+        return existing_idx
+    end
+
+    func ~search(
+        self: RouteTree[H],
+        node_idx: int,
+        segments: []string,
+        seg_idx: int,
+        method: string,
+        mut params: map[string, string],
+        mut allowed: []string
+    ) -> ?H
+        let seg_count = array::len(segments)
+        if seg_idx == seg_count then
+            let node = self.nodes[node_idx]
+            let handler = node.handlers[method]
+            if handler != null then
+                return handler
+            end
+            collect_methods[H](node.handlers, allowed)
+            return null
+        end
+
+        let segment = segments[seg_idx]
+        let node = self.nodes[node_idx]
+
+        let static_idx = node.static_children[segment]
+        if static_idx != null then
+            let child_idx = static_idx orelse 0
+            let found = self.search(child_idx, segments, seg_idx + 1, method, params, allowed)
+            if found != null then
+                return found
+            end
+        end
+
+        let can_match_param = node.param_child != -1 and segment != ""
+        if can_match_param then
+            params[node.param_name] = segment
+            let found = self.search(node.param_child, segments, seg_idx + 1, method, params, allowed)
+            if found != null then
+                return found
+            end
+            map::remove(params, node.param_name)
+        end
+
+        if node.wildcard_child != -1 then
+            let wild_node = self.nodes[node.wildcard_child]
+            let handler = wild_node.handlers[method]
+            if handler != null then
+                params[node.wildcard_name] = join_remaining(segments, seg_idx)
+                return handler
+            end
+            collect_methods[H](wild_node.handlers, allowed)
+        end
+
+        return null
+    end
+end
+
+func new_tree[H]() -> RouteTree[H]
+    let mut nodes: []RouteNode[H] = []
+    array::append(nodes, new_node[H]())
+    return RouteTree[H](nodes = nodes)
+end
+
+func ~new_node[H]() -> RouteNode[H]
+    return RouteNode[H](
+        static_children = {},
+        param_child = -1,
+        param_name = "",
+        wildcard_child = -1,
+        wildcard_name = "",
+        handlers = {}
+    )
+end
+
+func ~split_path(path: string) -> []string
+    let trimmed = string::slice(path, 1, string::len(path)) catch ""
+    return string::split(trimmed, "/")
+end
+
+func ~join_remaining(segments: []string, start: int) -> string
+    let mut rest: []string = []
+    let mut i = start
+    let seg_count = array::len(segments)
+    for i < seg_count do
+        array::append(rest, segments[i])
+        i = i + 1
+    end
+    return string::join(rest, "/")
+end
+
+func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> void
+    let methods = map::keys(handlers)
+    let mut i = 0
+    let count = array::len(methods)
+    for i < count do
+        let m = methods[i]
+        if !contains_string(allowed, m) then
+            array::append(allowed, m)
+        end
+        i = i + 1
+    end
+end
+
+func ~contains_string(items: []string, target: string) -> bool
+    let mut i = 0
+    let count = array::len(items)
+    for i < count do
+        if items[i] == target then
+            return true
+        end
+        i = i + 1
+    end
+    return false
+end
+
+func ~order_methods(methods: []string) -> []string
+    let canonical = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    let mut ordered: []string = []
+
+    let mut i = 0
+    let canonical_count = array::len(canonical)
+    for i < canonical_count do
+        let m = canonical[i]
+        if contains_string(methods, m) then
+            array::append(ordered, m)
+        end
+        i = i + 1
+    end
+
+    let mut j = 0
+    let method_count = array::len(methods)
+    for j < method_count do
+        let m = methods[j]
+        if !contains_string(ordered, m) then
+            array::append(ordered, m)
+        end
+        j = j + 1
+    end
+
+    return ordered
+end

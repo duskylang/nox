@@ -1,0 +1,289 @@
+import "std/http"
+import "std/io"
+import "@/src/context"
+import "@/src/nox"
+
+error ~AuthError
+    unauthorized
+end
+
+error ~DbError
+    not_found
+end
+
+error ~AppError = AuthError | DbError | context::BodyError | context::ParamError
+
+struct ~Deps
+    app_name: string
+end
+
+struct ~AuthedCtx
+    deps: Deps
+    user: string
+end
+
+struct ~OrderCtx
+    authed: AuthedCtx
+    order_id: int
+end
+
+struct ~PingPayload
+    message: string
+end
+
+func run() -> void
+    test_empty_app_and_methods()
+    test_404_and_405_and_custom_not_found()
+    test_intercept_and_use_order()
+    test_with_transforms_and_error_handling()
+    test_standalone_router_mounting()
+    io::println("app_test: ok")
+end
+
+func ~test_empty_app_and_methods() -> void
+    let app = nox::empty()
+    app.get("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("get")
+    end)
+    app.post("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("post")
+    end)
+    app.put("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("put")
+    end)
+    app.patch("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("patch")
+    end)
+    app.delete("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("delete")
+    end)
+    app.options("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("options")
+    end)
+    app.head("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::status(200)
+    end)
+
+    assert_response(app.dispatch(http::test_request("/ping", method = "GET")), 200, "get")
+    assert_response(app.dispatch(http::test_request("/ping", method = "POST")), 200, "post")
+    assert_response(app.dispatch(http::test_request("/ping", method = "PUT")), 200, "put")
+    assert_response(app.dispatch(http::test_request("/ping", method = "PATCH")), 200, "patch")
+    assert_response(app.dispatch(http::test_request("/ping", method = "DELETE")), 200, "delete")
+    assert_response(app.dispatch(http::test_request("/ping", method = "OPTIONS")), 200, "options")
+    let head_res = app.dispatch(http::test_request("/ping", method = "HEAD"))
+    assert(head_res.status == 200, "expected HEAD 200")
+end
+
+func ~test_404_and_405_and_custom_not_found() -> void
+    let app = nox::empty()
+    app.post("/items", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::status(201)
+    end)
+    app.get("/items", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("items")
+    end)
+
+    let missing = app.dispatch(http::test_request("/nope"))
+    assert(missing.status == 404, "expected default 404")
+
+    let disallowed = app.dispatch(http::test_request("/items", method = "DELETE"))
+    assert(disallowed.status == 405, "expected 405")
+    assert((disallowed.headers.get("Allow") orelse "") == "GET, POST", "expected canonical Allow header")
+
+    let custom_app = nox::empty(on_not_found = func(mut ctx: context::Context) -> http::Response
+        return http::text("custom 404 for ${ctx.req.path}", status = 404)
+    end)
+    assert_response(custom_app.dispatch(http::test_request("/abc")), 404, "custom 404 for /abc")
+end
+
+func ~test_intercept_and_use_order() -> void
+    let mut app = nox::empty()
+    app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
+        ctx.set("trace", "i1>")
+        let mut res = next(ctx)
+        res.headers.set("X-Outer", "1")
+        return res
+    end)
+    app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
+        let cur = ctx.get("trace") orelse ""
+        ctx.set("trace", "${cur}i2>")
+        let mut res = next(ctx)
+        res.headers.set("X-Inner", "2")
+        return res
+    end)
+
+    app.get("/before", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text(ctx.get("trace") orelse "")
+    end)
+
+    app.use(func(
+        mut ctx: context::Context,
+        state: nox::Empty,
+        next: func(mut context::Context, nox::Empty) -> none!http::Response
+    ) -> none!http::Response
+        let cur = ctx.get("trace") orelse ""
+        ctx.set("trace", "${cur}u1>")
+        return next(ctx, state)
+    end)
+
+    let mut api = app.group("/api")
+    api.use(func(
+        mut ctx: context::Context,
+        state: nox::Empty,
+        next: func(mut context::Context, nox::Empty) -> none!http::Response
+    ) -> none!http::Response
+        let cur = ctx.get("trace") orelse ""
+        ctx.set("trace", "${cur}g1>")
+        return next(ctx, state)
+    end)
+    api.get("/check", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("${ctx.get("trace") orelse ""}handler")
+    end)
+
+    let sibling = app.group("/other")
+    sibling.get("/check", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+        return http::text("${ctx.get("trace") orelse ""}sibling")
+    end)
+
+    let res_before = app.dispatch(http::test_request("/before"))
+    assert_response(res_before, 200, "i1>i2>")
+    assert((res_before.headers.get("X-Outer") orelse "") == "1", "expected X-Outer")
+    assert((res_before.headers.get("X-Inner") orelse "") == "2", "expected X-Inner")
+
+    let res_api = app.dispatch(http::test_request("/api/check"))
+    assert_response(res_api, 200, "i1>i2>u1>g1>handler")
+
+    let res_sibling = app.dispatch(http::test_request("/other/check"))
+    assert_response(res_sibling, 200, "i1>i2>u1>sibling")
+
+    let res_404 = app.dispatch(http::test_request("/does-not-exist"))
+    assert(res_404.status == 404, "expected 404")
+    assert((res_404.headers.get("X-Outer") orelse "") == "1", "intercept must wrap 404")
+end
+
+func ~test_with_transforms_and_error_handling() -> void
+    let deps = Deps(app_name = "nox-test")
+    let mut app = nox::app[Deps, AppError](deps, on_error = map_app_error)
+    app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
+        let mut res = next(ctx)
+        res.headers.set("X-Seen-By-Intercept", "yes")
+        return res
+    end)
+    app.use(func(
+        mut ctx: context::Context,
+        state: Deps,
+        next: func(mut context::Context, Deps) -> AppError!http::Response
+    ) -> AppError!http::Response
+        ctx.set("mw", "root")
+        return try next(ctx, state)
+    end)
+
+    app.get("/health", handle_health)
+
+    let authed = nox::with_app[Deps, AuthedCtx, AppError](app, require_user)
+    authed.get("/me", func(mut ctx, state)
+        return http::text("${state.deps.app_name}:${state.user}:${ctx.get("mw") orelse ""}")
+    end)
+
+    let order_scope = nox::with[AuthedCtx, OrderCtx, AppError](authed, load_order)
+    order_scope.get("/orders/:id", func(mut ctx, state)
+        return http::text("${state.authed.user}#${state.order_id}")
+    end)
+
+    let health_res = app.dispatch(http::test_request("/health"))
+    assert_response(health_res, 200, "{\"message\":\"nox-test\"}")
+
+    let unauth_res = app.dispatch(http::test_request("/me"))
+    assert_response(unauth_res, 401, "unauthorized")
+    assert((unauth_res.headers.get("X-Seen-By-Intercept") orelse "") == "yes", "intercept must wrap on_error")
+
+    let me_res = app.dispatch(http::test_request("/me", headers = {"X-User": "ada"}))
+    assert_response(me_res, 200, "nox-test:ada:root")
+
+    let order_ok = app.dispatch(http::test_request("/orders/42", headers = {"X-User": "ada"}))
+    assert_response(order_ok, 200, "ada#42")
+
+    let order_missing = app.dispatch(http::test_request("/orders/999", headers = {"X-User": "ada"}))
+    assert_response(order_missing, 404, "not found")
+
+    let order_bad_id = app.dispatch(http::test_request("/orders/abc", headers = {"X-User": "ada"}))
+    assert_response(order_bad_id, 400, "bad param")
+end
+
+func ~test_standalone_router_mounting() -> void
+    let deps = Deps(app_name = "modular")
+    let app = nox::app[Deps, AppError](deps, on_error = map_app_error)
+
+    let mut users_router = nox::new_router[AuthedCtx, AppError]()
+    users_router.use(func(
+        mut ctx: context::Context,
+        state: AuthedCtx,
+        next: func(mut context::Context, AuthedCtx) -> AppError!http::Response
+    ) -> AppError!http::Response
+        ctx.set("router_mw", "users")
+        return try next(ctx, state)
+    end)
+    users_router.get("/", func(mut ctx, state)
+        return http::text("list:${state.user}:${ctx.get("router_mw") orelse ""}")
+    end)
+    let order_sub = nox::with_router[AuthedCtx, OrderCtx, AppError](users_router, load_order)
+    order_sub.get("/:id", func(mut ctx, state)
+        return http::text("item:${state.authed.user}:${state.order_id}")
+    end)
+
+    let api = app.group("/api")
+    let authed_api = nox::with[Deps, AuthedCtx, AppError](api, require_user)
+    authed_api.route("/users", users_router)
+
+    let list_res = app.dispatch(http::test_request("/api/users", headers = {"X-User": "grace"}))
+    assert_response(list_res, 200, "list:grace:users")
+
+    let item_res = app.dispatch(http::test_request("/api/users/7", headers = {"X-User": "grace"}))
+    assert_response(item_res, 200, "item:grace:7")
+end
+
+func ~handle_health(mut ctx: context::Context, state: Deps) -> AuthError!http::Response
+    return nox::json(PingPayload(message = state.app_name))
+end
+
+func ~require_user(mut ctx: context::Context, deps: Deps) -> AuthError!AuthedCtx
+    let user = ctx.req.headers.get("X-User") orelse return AuthError.unauthorized
+    return AuthedCtx(deps = deps, user = user)
+end
+
+func ~load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!OrderCtx
+    let id = try ctx.param_int("id")
+    if id == 999 then
+        return DbError.not_found
+    end
+    return OrderCtx(authed = authed, order_id = id)
+end
+
+func ~map_app_error(mut ctx: context::Context, err: AppError) -> http::Response
+    when err
+    AuthError.unauthorized then
+        return http::text("unauthorized", status = 401)
+    end
+    DbError.not_found then
+        return http::text("not found", status = 404)
+    end
+    context::ParamError.missing_param then
+        return http::text("bad param", status = 400)
+    end
+    context::ParamError.invalid_int then
+        return http::text("bad param", status = 400)
+    end
+    context::BodyError.read_failed then
+        return http::text("bad body", status = 400)
+    end
+    context::BodyError.invalid_json then
+        return http::text("bad body", status = 400)
+    end
+    end
+end
+
+func ~assert_response(res: http::Response, expected_status: int, expected_body: string) -> void
+    assert(res.status == expected_status, "expected status ${expected_status}, got ${res.status}")
+    let body = res.text() catch ""
+    assert(body == expected_body, "expected body '${expected_body}', got '${body}'")
+end

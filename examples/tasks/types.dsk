@@ -1,0 +1,30 @@
+import "@/src/context"
+
+error AuthError
+    unauthorized
+end
+
+error TaskError
+    not_found
+end
+
+error AppError = AuthError | TaskError | context::BodyError | context::ParamError
+
+struct Deps
+    service_name: string
+end
+
+struct AuthedCtx
+    deps: Deps
+    user: string
+end
+
+struct TaskItem
+    id: int
+    title: string
+    owner: string
+end
+
+struct CreateTaskInput
+    title: string
+end

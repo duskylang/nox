@@ -1,0 +1,100 @@
+import "std/array"
+import "std/http"
+import "std/json"
+import "std/string"
+import "std/url"
+
+error BodyError
+    read_failed
+    invalid_json
+end
+
+error ParamError
+    missing_param
+    invalid_int
+end
+
+struct Context
+    req: http::Request
+    ~params: map[string, string]
+    ~values: map[string, string]
+    ~query_cache: ?map[string, []string]
+
+    func param(self: Context, name: string) -> ?string
+        return self.params[name]
+    end
+
+    func param_int(self: Context, name: string) -> ParamError!int
+        let raw = self.params[name] orelse return ParamError.missing_param
+        return string::to_int(raw) catch return ParamError.invalid_int
+    end
+
+    func query(mut self: Context, name: string) -> ?string
+        let parsed = self.ensure_query()
+        let values = parsed[name] orelse return null
+        if array::len(values) == 0 then
+            return null
+        end
+        return values[0]
+    end
+
+    func query_all(mut self: Context, name: string) -> []string
+        let parsed = self.ensure_query()
+        return parsed[name] orelse []
+    end
+
+    func query_int(mut self: Context, name: string) -> ParamError!?int
+        let raw = self.query(name) orelse return null
+        let parsed = string::to_int(raw) catch return ParamError.invalid_int
+        return parsed
+    end
+
+    func set(mut self: Context, key: string, value: string) -> void
+        self.values[key] = value
+    end
+
+    func get(self: Context, key: string) -> ?string
+        return self.values[key]
+    end
+
+    func set_params(mut self: Context, params: map[string, string]) -> void
+        self.params = copy(params)
+    end
+
+    func ~ensure_query(mut self: Context) -> map[string, []string]
+        let cached = self.query_cache
+        if cached != null then
+            return cached orelse {}
+        end
+
+        let raw_query = self.req.query orelse ""
+        if string::len(raw_query) == 0 then
+            let mut empty: map[string, []string] = {}
+            self.query_cache = empty
+            return empty
+        end
+
+        let mut parsed = url::parse_query(raw_query) catch {}
+        self.query_cache = parsed
+        return parsed
+    end
+end
+
+func new_context(req: http::Request) -> Context
+    return Context(
+        req = req,
+        params = {},
+        values = {},
+        query_cache = null
+    )
+end
+
+func json_body[T](ctx: Context) -> BodyError!T
+    let body_text = ctx.req.text() catch return BodyError.read_failed
+    return json::decode[T](body_text) catch return BodyError.invalid_json
+end
+
+func json[T](value: T, status: int = 200) -> http::Response
+    let encoded = json::encode(value) catch return http::status(500)
+    return http::json_text(encoded, status = status)
+end

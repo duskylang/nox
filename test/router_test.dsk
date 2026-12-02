@@ -1,0 +1,138 @@
+import "std/io"
+import "std/array"
+import "std/string"
+import "@/src/router"
+
+func run() -> void
+    test_static_and_trailing_slashes()
+    test_params_precedence_and_backtracking()
+    test_wildcard_backtrack_clears_params()
+    test_root_wildcard()
+    io::println("router_test: ok")
+end
+
+func ~test_static_and_trailing_slashes() -> void
+    let mut tree = router::new_tree[string]()
+    tree.insert("GET", "/", "root")
+    tree.insert("GET", "/users", "users")
+    tree.insert("GET", "/users/", "users_slash")
+    tree.insert("POST", "/users", "create_user")
+
+    expect_found(tree, "GET", "/", "root")
+    expect_found(tree, "GET", "/users", "users")
+    expect_found(tree, "GET", "/users/", "users_slash")
+    expect_found(tree, "POST", "/users", "create_user")
+    expect_not_found(tree, "GET", "/missing")
+    expect_not_found(tree, "GET", "/users/missing")
+    expect_method_not_allowed(tree, "DELETE", "/users", 2)
+    expect_method_not_allowed(tree, "POST", "/", 1)
+end
+
+func ~test_params_precedence_and_backtracking() -> void
+    let mut tree = router::new_tree[string]()
+    tree.insert("GET", "/users/me", "user_me")
+    tree.insert("GET", "/users/:id", "user_by_id")
+    tree.insert("GET", "/users/:id/posts/:post_id", "user_post")
+    tree.insert("GET", "/users/me/settings", "me_settings")
+    tree.insert("GET", "/files/*path", "files")
+    tree.insert("GET", "/files/special", "files_special")
+
+    expect_found(tree, "GET", "/users/me", "user_me")
+
+    let p1 = expect_found(tree, "GET", "/users/42", "user_by_id")
+    assert((p1["id"] orelse "") == "42", "expected id=42")
+
+    let p2 = expect_found(tree, "GET", "/users/42/posts/99", "user_post")
+    assert((p2["id"] orelse "") == "42", "expected id=42")
+    assert((p2["post_id"] orelse "") == "99", "expected post_id=99")
+
+    expect_found(tree, "GET", "/users/me/settings", "me_settings")
+
+    let p3 = expect_found(tree, "GET", "/users/me/posts/7", "user_post")
+    assert((p3["id"] orelse "") == "me", "expected backtracked id=me")
+    assert((p3["post_id"] orelse "") == "7", "expected post_id=7")
+
+    expect_not_found(tree, "GET", "/users/")
+
+    expect_found(tree, "GET", "/files/special", "files_special")
+
+    let p4 = expect_found(tree, "GET", "/files/a/b/c.txt", "files")
+    assert((p4["path"] orelse "") == "a/b/c.txt", "expected path=a/b/c.txt")
+
+    let p5 = expect_found(tree, "GET", "/files/", "files")
+    assert((p5["path"] orelse "x") == "", "expected empty wildcard path")
+
+    expect_not_found(tree, "GET", "/files")
+end
+
+func ~test_wildcard_backtrack_clears_params() -> void
+    let mut tree = router::new_tree[string]()
+    tree.insert("GET", "/a/:x/c", "param_route")
+    tree.insert("GET", "/a/*rest", "wild_route")
+
+    let p = expect_found(tree, "GET", "/a/b/d", "wild_route")
+    assert((p["rest"] orelse "") == "b/d", "expected rest=b/d")
+    assert(p["x"] == null, "expected backtracked param x to be removed")
+end
+
+func ~test_root_wildcard() -> void
+    let mut tree = router::new_tree[string]()
+    tree.insert("GET", "/*rest", "catch_all")
+
+    let p1 = expect_found(tree, "GET", "/", "catch_all")
+    assert((p1["rest"] orelse "x") == "", "expected empty root wildcard")
+
+    let p2 = expect_found(tree, "GET", "/a/b", "catch_all")
+    assert((p2["rest"] orelse "") == "a/b", "expected a/b")
+end
+
+func ~expect_found(tree: router::RouteTree[string], method: string, path: string, expected: string) -> map[string, string]
+    let res = tree.lookup(method, path)
+    when res
+    found: matched then
+        assert(matched.handler == expected, "expected '${expected}' for ${method} ${path}, got '${matched.handler}'")
+        return matched.params
+    end
+    method_not_allowed: methods then
+        assert(false, "expected found for ${method} ${path}, got 405 (${string::join(methods, ", ")})")
+        return {}
+    end
+    not_found then
+        assert(false, "expected found for ${method} ${path}, got 404")
+        return {}
+    end
+    end
+end
+
+func ~expect_not_found(tree: router::RouteTree[string], method: string, path: string) -> void
+    let res = tree.lookup(method, path)
+    when res
+    found: matched then
+        assert(false, "expected 404 for ${method} ${path}, got '${matched.handler}'")
+    end
+    method_not_allowed: methods then
+        assert(false, "expected 404 for ${method} ${path}, got 405 (${string::join(methods, ", ")})")
+    end
+    not_found then
+        return
+    end
+    end
+end
+
+func ~expect_method_not_allowed(tree: router::RouteTree[string], method: string, path: string, expected_count: int) -> []string
+    let res = tree.lookup(method, path)
+    when res
+    found: matched then
+        assert(false, "expected 405 for ${method} ${path}, got '${matched.handler}'")
+        return []
+    end
+    method_not_allowed: methods then
+        assert(array::len(methods) == expected_count, "expected ${expected_count} allowed methods for ${method} ${path}, got ${array::len(methods)}")
+        return methods
+    end
+    not_found then
+        assert(false, "expected 405 for ${method} ${path}, got 404")
+        return []
+    end
+    end
+end

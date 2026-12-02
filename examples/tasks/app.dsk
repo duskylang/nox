@@ -1,0 +1,50 @@
+import "std/http"
+import "@/src/context"
+import "@/src/nox"
+import "@/examples/tasks/types"
+import "@/examples/tasks/auth"
+import "@/examples/tasks/routes"
+
+struct ~HealthReply
+    service: string
+    status: string
+end
+
+func build_app() -> nox::App[types::Deps, types::AppError]
+    let deps = types::Deps(service_name = "tasks-api")
+    let mut app = nox::app[types::Deps, types::AppError](deps, on_error = map_error)
+
+    app.intercept(auth::attach_service_header)
+    app.get("/health", func(mut ctx, state)
+        return nox::json(HealthReply(service = state.service_name, status = "ok"))
+    end)
+
+    let api = app.group("/api")
+    let authed = nox::with[types::Deps, types::AuthedCtx, types::AppError](api, auth::require_user)
+    authed.route("/tasks", routes::tasks_router())
+
+    return app
+end
+
+func ~map_error(mut ctx: context::Context, err: types::AppError) -> http::Response
+    when err
+    types::AuthError.unauthorized then
+        return http::text("unauthorized", status = 401)
+    end
+    types::TaskError.not_found then
+        return http::text("task not found", status = 404)
+    end
+    context::ParamError.missing_param then
+        return http::text("missing param", status = 400)
+    end
+    context::ParamError.invalid_int then
+        return http::text("invalid integer", status = 400)
+    end
+    context::BodyError.read_failed then
+        return http::text("could not read body", status = 400)
+    end
+    context::BodyError.invalid_json then
+        return http::text("invalid json", status = 400)
+    end
+    end
+end
