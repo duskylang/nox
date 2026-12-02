@@ -1,0 +1,13 @@
+dump/
+*_dump.json
+*.db
+*.db-wal
+*.db-shm
+
+# IA
+AGENTS.md
+.agents/
+.antigravitycli/
+
+# obsidian
+.obsidian/
