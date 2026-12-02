@@ -2,6 +2,159 @@
 
 A lightweight, statically typed web framework for [Dusky](https://github.com/duskylang/dusk-lang), built on top of `std/http` and `std/json`.
 
-## Status
+## Features
 
-Early development (Phase 1 core).
+- **Unified typed model**: `App[S, E]`, `Group[S, E]`, and standalone `Router[S, E]` carry your request state type `S` and error union `E`.
+- **State transformations (`.with(...)`)**: Derive narrower typed contexts per route or group (for example `Deps -> AuthedCtx -> OrderCtx`) while preserving all parent middlewares.
+- **Two-layer middleware**:
+  - `app.intercept(...)` runs outside the router and `on_error` (non-generic HTTP boundary for logging, request IDs, CORS, and preflight handling).
+  - `.use(...)` runs inside the router with full access to `S` and `try`.
+- **Segment-tree router**: `static` > `:param` > `*wildcard` precedence with backtracking, strict trailing slashes, `404` vs `405` with canonical `Allow` headers, automatic `HEAD` fallback for `GET` routes, and fail-fast conflict detection on registration.
+- **Pull-based `Context`**: Path params (`param`, `param_int`), lazy query parsing (`query`, `query_all`, `query_int`), JSON bodies (`json_body[T]`), URL-encoded and `multipart/form-data` parsing (`form`, `form_value`, `multipart`), lazy cookies (`cookie`, `cookies`), and cross-cutting string metadata (`set`, `get`).
+- **Built-in utilities**: `nox::request_id`, `nox::logger`, `nox::cors`, `app.static(...)`, RFC 6265 cookies (`src/cookie.dsk`), and Server-Sent Events (`src/sse.dsk`).
+- **First-class testing**: Dispatch requests in memory with `app.dispatch(http::test_request(...))` or plug `app.handler()` directly into `http::listen(...)`.
+
+## Quickstart
+
+```dusky
+import "std/http"
+import "@/src/context"
+import "@/src/nox"
+
+func main() -> http::HttpError!void
+    let mut app = nox::empty()
+    app.intercept(nox::request_id())
+    app.intercept(nox::logger())
+
+    app.get("/hello/:name", func(mut ctx, state)
+        let name = ctx.param("name") orelse "world"
+        return http::text("Hello, ${name}!")
+    end)
+
+    try app.listen("127.0.0.1", 8080)
+end
+```
+
+## Typed State, Errors, `.with(...)`, and Routers
+
+Define your shared dependencies `S` and a merged application error set `E`, then map errors once in `on_error`:
+
+```dusky
+import "std/http"
+import "@/src/context"
+import "@/src/nox"
+
+error AuthError
+    unauthorized
+end
+
+error AppError = AuthError | context::BodyError | context::ParamError
+
+struct Deps
+    service: string
+end
+
+struct AuthedCtx
+    deps: Deps
+    user: string
+end
+
+func require_user(mut ctx: context::Context, deps: Deps) -> AuthError!AuthedCtx
+    let user = ctx.req.headers.get("X-User") orelse return AuthError.unauthorized
+    return AuthedCtx(deps = deps, user = user)
+end
+
+func tasks_router() -> nox::Router[AuthedCtx, AppError]
+    let r = nox::Router[AuthedCtx, AppError].init()
+    r.get("/", func(mut ctx, state)
+        return http::text("tasks for ${state.user}")
+    end)
+    r.get("/:id", func(mut ctx, state)
+        let id = try ctx.param_int("id")
+        return http::text("task #${id} for ${state.user}")
+    end)
+    return r
+end
+
+func build_app() -> nox::App[Deps, AppError]
+    let deps = Deps(service = "tasks-api")
+    let mut app = nox::App[Deps, AppError].init(deps, on_error = map_error)
+
+    app.get("/health", func(mut ctx, state)
+        return http::text(state.service)
+    end)
+
+    app.group("/api")
+        .with[AuthedCtx](require_user)
+        .route("/tasks", tasks_router())
+
+    return app
+end
+```
+
+See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
+
+## Routing Rules
+
+- **Precedence**: `static` > `:param` > `*wildcard`.
+- **Trailing slashes**: strict (`/users` and `/users/` are distinct routes).
+- **Method handling**:
+  - Matched path with an unmatched method returns `405 Method Not Allowed` with an `Allow` header (customizable via `on_method_not_allowed`).
+  - `HEAD` requests automatically fall back to matching `GET` routes with the response body stripped unless an explicit `HEAD` route is registered (disable with `auto_head = false`).
+- **Fail-fast registration**: Duplicate `(method, path)`, conflicting parameter names at the same segment, or invalid wildcard positions fail immediately via `assert`.
+
+## Context & Request Parsing
+
+- **Params**: `ctx.param("id") -> ?string`, `ctx.param_int("id") -> ParamError!int`
+- **Query (lazy)**: `ctx.query("q") -> ?string`, `ctx.query_all("tag") -> []string`, `ctx.query_int("page") -> ParamError!?int`
+- **JSON**: `ctx.json_body[MyInput]() -> BodyError!MyInput`, `nox::json(value, status = 200) -> http::Response`
+- **Forms**: `ctx.form() -> BodyError!map[string, []string]`, `ctx.form_value("name") -> BodyError!?string`
+- **Multipart**: `ctx.multipart() -> FormError!form::MultipartForm` (`mp.field("title")`, `mp.file("avatar")`)
+- **Cookies (lazy)**: `ctx.cookie("session") -> ?string`, `ctx.cookies() -> map[string, string]`
+- **Metadata**: `ctx.set("key", "value")` and `ctx.get("key") -> ?string`
+
+## Built-in Middlewares & Static Files
+
+```dusky
+import "@/src/middleware"
+import "@/src/nox"
+
+let mut app = nox::empty()
+app.intercept(nox::request_id())
+app.intercept(nox::logger())
+app.intercept(nox::cors(options = middleware::CorsOptions.defaults()))
+app.static("/assets", "./public")
+```
+
+- `nox::request_id(header = "X-Request-Id", context_key = "request_id", generator = null)`
+- `nox::logger(sink = null, request_id_key = "request_id")`
+- `nox::cors(options = middleware::CorsOptions.defaults())`
+- `app.static(prefix, dir, index = "index.html")` — resolves files safely under `dir` via `fs::resolve_under`, serves with `http::file` and `http::content_type_of`, and blocks path traversal and directory listings.
+
+## Cookies & Server-Sent Events
+
+```dusky
+import "std/http"
+import "std/io"
+import "@/src/cookie"
+import "@/src/sse"
+
+let mut res = http::text("signed in")
+cookie::set(res, cookie::Cookie.init("session", "tok", max_age = 3600, secure = true))
+cookie::delete(res, "old_session")
+
+let stream_res = sse::stream(func(mut w: sse::Writer) -> io::IoError!void
+    try w.comment("connected")
+    try w.send("hello", event = "greet", id = "1")
+end)
+```
+
+## Running Tests
+
+```bash
+dusky run_tests.dsk
+```
+
+## License
+
+MIT — see [LICENSE.md](LICENSE.md).
