@@ -23,11 +23,11 @@ import "@/src/context"
 import "@/src/nox"
 
 func main() -> http::HttpError!void
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(nox::request_id())
     app.intercept(nox::logger())
 
-    app.get("/hello/:name", func(mut ctx, state)
+    app.get("/hello/:name", func(mut ctx, _)
         let name = ctx.param("name") orelse "world"
         return http::text("Hello, ${name}!")
     end)
@@ -80,14 +80,14 @@ end
 
 func build_app() -> nox::App[Deps, AppError]
     let deps = Deps(service = "tasks-api")
-    let mut app = nox::App[Deps, AppError].init(deps, on_error = map_error)
+    let mut app = nox::App.init(deps, on_error = map_error)
 
     app.get("/health", func(mut ctx, state)
         return http::text(state.service)
     end)
 
     app.group("/api")
-        .with[AuthedCtx](require_user)
+        .with(require_user)
         .route("/tasks", tasks_router())
 
     return app
@@ -121,7 +121,7 @@ See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
 import "@/src/middleware"
 import "@/src/nox"
 
-let mut app = nox::empty()
+let mut app = nox::App.init(void)
 app.intercept(nox::request_id())
 app.intercept(nox::logger())
 app.intercept(nox::cors(options = middleware::CorsOptions.defaults()))

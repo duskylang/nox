@@ -17,7 +17,7 @@ func run() -> void
 end
 
 func ~test_prefixed_static_over_http(dir: string) -> void
-    let app = nox::empty(on_not_found = func(mut ctx: context::Context) -> http::Response
+    let app = nox::App.init(void, on_not_found = func(mut ctx: context::Context) -> http::Response
         return http::text("missing:${ctx.req.path}", status = 404)
     end)
     app.static("/assets", dir)
@@ -91,7 +91,7 @@ func ~test_prefixed_static_over_http(dir: string) -> void
 end
 
 func ~test_root_static_and_no_index(dir: string) -> void
-    let root_app = nox::empty()
+    let root_app = nox::App.init(void)
     root_app.static("/", dir)
 
     let server = http::listen("127.0.0.1", 0) catch err then
@@ -124,7 +124,7 @@ func ~test_root_static_and_no_index(dir: string) -> void
 
     server.close()
 
-    let no_index_app = nox::empty()
+    let no_index_app = nox::App.init(void)
     no_index_app.static("/files", dir, index = "")
     let dir_res = no_index_app.dispatch(http::test_request("/files/"))
     assert(dir_res.status == 404, "expected 404 when index is disabled")

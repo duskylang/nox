@@ -15,7 +15,7 @@ func run() -> void
 end
 
 func ~test_request_id() -> void
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(nox::request_id())
     app.get("/id", func(mut ctx, state)
         return http::text(ctx.get("request_id") orelse "")
@@ -32,7 +32,7 @@ func ~test_request_id() -> void
     assert((reused.headers.get("X-Request-Id") orelse "") == "incoming-42", "expected incoming request id to be reused")
     assert((reused.text() catch "") == "incoming-42", "expected ctx to receive incoming request id")
 
-    let mut custom = nox::empty()
+    let mut custom = nox::App.init(void)
     custom.intercept(nox::request_id(
         header = "X-Trace-Id",
         context_key = "trace_id",
@@ -55,7 +55,7 @@ func ~test_logger() -> void
         array::append(lines, line)
     end
 
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(nox::request_id(generator = func() -> string
         return "req-7"
     end))
@@ -76,7 +76,7 @@ func ~test_logger() -> void
 end
 
 func ~test_cors_defaults_and_preflight() -> void
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(nox::cors())
     app.get("/data", func(mut ctx, state)
         return http::text("ok")
@@ -115,7 +115,7 @@ func ~test_cors_restricted_origins_and_credentials() -> void
         max_age = 600
     )
 
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(nox::cors(options = opts))
     app.get("/secret", func(mut ctx, state)
         return http::text("top-secret")

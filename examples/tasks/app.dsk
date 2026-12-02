@@ -12,14 +12,14 @@ end
 
 func build_app() -> nox::App[types::Deps, types::AppError]
     let deps = types::Deps(service_name = "tasks-api")
-    let mut app = nox::App[types::Deps, types::AppError].init(deps, on_error = map_error)
+    let mut app = nox::App.init(deps, on_error = map_error)
 
     app.intercept(auth::attach_service_header)
     app.get("/health", func(mut ctx, state)
         return nox::json(HealthReply(service = state.service_name, status = "ok"))
     end)
 
-    app.group("/api").with[types::AuthedCtx](auth::require_user).route("/tasks", routes::tasks_router())
+    app.group("/api").with(auth::require_user).route("/tasks", routes::tasks_router())
 
     return app
 end

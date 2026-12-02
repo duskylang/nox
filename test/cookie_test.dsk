@@ -72,7 +72,7 @@ func ~test_serialize_and_set_cookies() -> void
 end
 
 func ~test_context_cookie_reading() -> void
-    let app = nox::empty()
+    let app = nox::App.init(void)
     app.get("/me", func(mut ctx, state)
         let sid = ctx.cookie("sid") orelse "none"
         let all = ctx.cookies()

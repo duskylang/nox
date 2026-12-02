@@ -42,26 +42,26 @@ func run() -> void
 end
 
 func ~test_empty_app_and_methods() -> void
-    let app = nox::empty()
-    app.get("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    let app = nox::App.init(void)
+    app.get("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("get")
     end)
-    app.post("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.post("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("post")
     end)
-    app.put("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.put("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("put")
     end)
-    app.patch("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.patch("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("patch")
     end)
-    app.delete("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.delete("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("delete")
     end)
-    app.options("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.options("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("options")
     end)
-    app.head("/ping", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.head("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::status(200)
     end)
 
@@ -76,11 +76,11 @@ func ~test_empty_app_and_methods() -> void
 end
 
 func ~test_404_and_405_and_custom_not_found() -> void
-    let app = nox::empty()
-    app.post("/items", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    let app = nox::App.init(void)
+    app.post("/items", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::status(201)
     end)
-    app.get("/items", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.get("/items", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("items")
     end)
 
@@ -91,7 +91,8 @@ func ~test_404_and_405_and_custom_not_found() -> void
     assert(disallowed.status == 405, "expected 405")
     assert((disallowed.headers.get("Allow") orelse "") == "GET, POST", "expected canonical Allow header")
 
-    let custom_app = nox::empty(
+    let custom_app = nox::App.init(
+        void,
         on_not_found = func(mut ctx: context::Context) -> http::Response
             return http::text("custom 404 for ${ctx.req.path}", status = 404)
         end,
@@ -109,7 +110,7 @@ func ~test_404_and_405_and_custom_not_found() -> void
 end
 
 func ~test_intercept_and_use_order() -> void
-    let mut app = nox::empty()
+    let mut app = nox::App.init(void)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         ctx.set("trace", "i1>")
         let mut res = next(ctx)
@@ -124,14 +125,14 @@ func ~test_intercept_and_use_order() -> void
         return res
     end)
 
-    app.get("/before", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    app.get("/before", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text(ctx.get("trace") orelse "")
     end)
 
     app.use(func(
         mut ctx: context::Context,
-        state: nox::Empty,
-        next: func(mut context::Context, nox::Empty) -> none!http::Response
+        state: void,
+        next: func(mut context::Context, void) -> none!http::Response
     ) -> none!http::Response
         let cur = ctx.get("trace") orelse ""
         ctx.set("trace", "${cur}u1>")
@@ -141,19 +142,19 @@ func ~test_intercept_and_use_order() -> void
     let mut api = app.group("/api")
     api.use(func(
         mut ctx: context::Context,
-        state: nox::Empty,
-        next: func(mut context::Context, nox::Empty) -> none!http::Response
+        state: void,
+        next: func(mut context::Context, void) -> none!http::Response
     ) -> none!http::Response
         let cur = ctx.get("trace") orelse ""
         ctx.set("trace", "${cur}g1>")
         return next(ctx, state)
     end)
-    api.get("/check", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    api.get("/check", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("${ctx.get("trace") orelse ""}handler")
     end)
 
     let sibling = app.group("/other")
-    sibling.get("/check", func(mut ctx: context::Context, state: nox::Empty) -> none!http::Response
+    sibling.get("/check", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("${ctx.get("trace") orelse ""}sibling")
     end)
 
@@ -175,7 +176,7 @@ end
 
 func ~test_with_transforms_and_error_handling() -> void
     let deps = Deps(app_name = "nox-test")
-    let mut app = nox::App[Deps, AppError].init(deps, on_error = map_app_error)
+    let mut app = nox::App.init(deps, on_error = map_app_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Seen-By-Intercept", "yes")
@@ -192,7 +193,7 @@ func ~test_with_transforms_and_error_handling() -> void
 
     app.get("/health", handle_health)
 
-    let authed = app.with[AuthedCtx](require_user)
+    let authed = app.with(require_user)
     authed.get("/me", func(mut ctx, state)
         return http::text("${state.deps.app_name}:${state.user}:${ctx.get("mw") orelse ""}")
     end)
@@ -223,7 +224,7 @@ end
 
 func ~test_standalone_router_mounting() -> void
     let deps = Deps(app_name = "modular")
-    let app = nox::App[Deps, AppError].init(deps, on_error = map_app_error)
+    let app = nox::App.init(deps, on_error = map_app_error)
 
     let mut users_router = nox::Router[AuthedCtx, AppError].init()
     users_router.use(func(
@@ -242,7 +243,7 @@ func ~test_standalone_router_mounting() -> void
     end)
 
     let api = app.group("/api")
-    api.with[AuthedCtx](require_user).route("/users", users_router)
+    api.with(require_user).route("/users", users_router)
 
     let list_res = app.dispatch(http::test_request("/api/users", headers = {"X-User": "grace"}))
     assert_response(list_res, 200, "list:grace:users")
@@ -252,7 +253,7 @@ func ~test_standalone_router_mounting() -> void
 end
 
 func ~test_auto_head_fallback() -> void
-    let app = nox::empty()
+    let app = nox::App.init(void)
     app.get("/doc/:id", func(mut ctx, state)
         let mut res = http::text("doc:${ctx.param("id") orelse ""}")
         res.headers.set("X-Doc", "yes")
@@ -276,7 +277,7 @@ func ~test_auto_head_fallback() -> void
     assert(explicit_res.status == 204, "expected explicit HEAD to take precedence")
     assert((explicit_res.headers.get("X-Explicit") orelse "") == "1", "expected explicit HEAD header")
 
-    let disabled = nox::empty(auto_head = false)
+    let disabled = nox::App.init(void, auto_head = false)
     disabled.get("/only-get", func(mut ctx, state)
         return http::text("hi")
     end)

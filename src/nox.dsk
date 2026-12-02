@@ -6,9 +6,6 @@ import "@/src/context"
 import "@/src/middleware"
 import "@/src/router"
 
-struct Empty
-end
-
 struct ~RouteEntry[S, E: error]
     method: string
     path: string
@@ -579,19 +576,6 @@ struct ScopedRouter[RootS, S, E: error]
         end
         self.append_entry(RouteEntry[RootS, E](method = method, path = path, handler = wrapped))
     end
-end
-
-func empty(
-    on_not_found: ?func(mut context::Context) -> http::Response = null,
-    on_method_not_allowed: ?func(mut context::Context, []string) -> http::Response = null,
-    auto_head: bool = true
-) -> App[Empty, none]
-    return App[Empty, none].init(
-        Empty(),
-        on_not_found = on_not_found,
-        on_method_not_allowed = on_method_not_allowed,
-        auto_head = auto_head
-    )
 end
 
 func json[T](value: T, status: int = 200) -> http::Response

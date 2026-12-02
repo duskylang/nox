@@ -28,7 +28,7 @@ func ~test_event_formatting() -> void
 end
 
 func ~test_sse_stream_over_http() -> void
-    let app = nox::empty()
+    let app = nox::App.init(void)
     app.get("/events", func(mut ctx, state)
         return sse::stream(func(mut w: sse::Writer) -> io::IoError!void
             try w.comment("connected")
