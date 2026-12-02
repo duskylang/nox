@@ -3,6 +3,7 @@ import "std/http"
 import "std/json"
 import "std/string"
 import "std/url"
+import "@/src/cookie"
 
 error BodyError
     read_failed
@@ -19,13 +20,15 @@ struct Context
     ~params: map[string, string]
     ~values: map[string, string]
     ~query_cache: ?map[string, []string]
+    ~cookie_cache: ?map[string, string]
 
     func init(req: http::Request) -> Context
         return Context(
             req = req,
             params = {},
             values = {},
-            query_cache = null
+            query_cache = null,
+            cookie_cache = null
         )
     end
 
@@ -63,6 +66,15 @@ struct Context
         return json::decode[T](body_text) catch return BodyError.invalid_json
     end
 
+    func cookie(mut self: Context, name: string) -> ?string
+        let parsed = self.ensure_cookies()
+        return parsed[name]
+    end
+
+    func cookies(mut self: Context) -> map[string, string]
+        return self.ensure_cookies()
+    end
+
     func set(mut self: Context, key: string, value: string) -> void
         self.values[key] = value
     end
@@ -90,6 +102,18 @@ struct Context
 
         let mut parsed = url::parse_query(raw_query) catch {}
         self.query_cache = parsed
+        return parsed
+    end
+
+    func ~ensure_cookies(mut self: Context) -> map[string, string]
+        let cached = self.cookie_cache
+        if cached != null then
+            return cached orelse {}
+        end
+
+        let headers = self.req.headers.get_all("Cookie")
+        let mut parsed = cookie::parse_headers(headers)
+        self.cookie_cache = parsed
         return parsed
     end
 end

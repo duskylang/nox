@@ -5,6 +5,7 @@ import "@/test/integration_test"
 import "@/test/example_test"
 import "@/test/middleware_test"
 import "@/test/static_test"
+import "@/test/cookie_test"
 
 func main() -> none!void
     router_test::run()
@@ -14,4 +15,5 @@ func main() -> none!void
     example_test::run()
     middleware_test::run()
     static_test::run()
+    cookie_test::run()
 end

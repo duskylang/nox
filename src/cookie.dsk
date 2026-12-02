@@ -1,0 +1,170 @@
+import "std/array"
+import "std/http"
+import "std/map"
+import "std/string"
+
+enum SameSite
+    lax
+    strict
+    none
+end
+
+struct Cookie
+    name: string
+    value: string
+    path: string
+    domain: string
+    max_age: ?int
+    http_only: bool
+    secure: bool
+    same_site: ?SameSite
+
+    func init(
+        name: string,
+        value: string,
+        path: string = "/",
+        domain: string = "",
+        max_age: ?int = null,
+        http_only: bool = true,
+        secure: bool = false,
+        same_site: ?SameSite = SameSite.lax
+    ) -> Cookie
+        return Cookie(
+            name = name,
+            value = value,
+            path = path,
+            domain = domain,
+            max_age = max_age,
+            http_only = http_only,
+            secure = secure,
+            same_site = same_site
+        )
+    end
+
+    func serialize(self: Cookie) -> string
+        let mut parts: []string = []
+        array::append(parts, "${self.name}=${self.value}")
+
+        if string::len(self.path) > 0 then
+            array::append(parts, "Path=${self.path}")
+        end
+
+        if string::len(self.domain) > 0 then
+            array::append(parts, "Domain=${self.domain}")
+        end
+
+        if self.max_age != null then
+            let age = self.max_age orelse 0
+            if age <= 0 then
+                array::append(parts, "Max-Age=0")
+            else
+                array::append(parts, "Max-Age=${age}")
+            end
+        end
+
+        if self.http_only then
+            array::append(parts, "HttpOnly")
+        end
+
+        if self.secure then
+            array::append(parts, "Secure")
+        end
+
+        if self.same_site != null then
+            let site = self.same_site orelse SameSite.lax
+            array::append(parts, "SameSite=${same_site_label(site)}")
+        end
+
+        return string::join(parts, "; ")
+    end
+end
+
+func parse(header: string) -> map[string, string]
+    let mut out: map[string, string] = {}
+    parse_into(header, out)
+    return out
+end
+
+func parse_headers(headers: []string) -> map[string, string]
+    let mut out: map[string, string] = {}
+    let mut i = 0
+    let count = array::len(headers)
+    for i < count do
+        parse_into(headers[i], out)
+        i = i + 1
+    end
+    return out
+end
+
+func set(mut res: http::Response, c: Cookie) -> void
+    res.headers.add("Set-Cookie", c.serialize())
+end
+
+func delete(mut res: http::Response, name: string, path: string = "/", domain: string = "") -> void
+    let expired = Cookie.init(
+        name = name,
+        value = "",
+        path = path,
+        domain = domain,
+        max_age = 0,
+        http_only = false,
+        secure = false,
+        same_site = null
+    )
+    res.headers.add("Set-Cookie", "${expired.serialize()}; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+end
+
+func ~parse_into(header: string, mut out: map[string, string]) -> void
+    if string::len(header) == 0 then
+        return
+    end
+
+    let segments = string::split(header, ";")
+    let mut i = 0
+    let count = array::len(segments)
+    for i < count do
+        let segment = string::trim(segments[i])
+        i = i + 1
+
+        if string::len(segment) == 0 then
+            continue
+        end
+
+        let eq_pos = string::find(segment, "=") orelse continue
+        if eq_pos == 0 then
+            continue
+        end
+
+        let raw_name = string::slice(segment, 0, eq_pos) catch continue
+        let name = string::trim(raw_name)
+        if string::len(name) == 0 or map::has(out, name) then
+            continue
+        end
+
+        let raw_val = string::slice(segment, eq_pos + 1, string::len(segment)) catch ""
+        out[name] = unquote(string::trim(raw_val))
+    end
+end
+
+func ~unquote(raw: string) -> string
+    let length = string::len(raw)
+    let is_quoted = length >= 2 and string::starts_with(raw, "\"") and string::ends_with(raw, "\"")
+    if !is_quoted then
+        return raw
+    end
+    return string::slice(raw, 1, length - 1) catch raw
+end
+
+func ~same_site_label(site: SameSite) -> string
+    when site
+    SameSite.lax then
+        return "Lax"
+    end
+    SameSite.strict then
+        return "Strict"
+    end
+    SameSite.none then
+        return "None"
+    end
+    end
+end

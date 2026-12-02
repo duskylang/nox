@@ -1,0 +1,92 @@
+import "std/array"
+import "std/http"
+import "std/io"
+import "@/src/context"
+import "@/src/cookie"
+import "@/src/nox"
+
+func run() -> void
+    test_parse_cookies()
+    test_serialize_and_set_cookies()
+    test_context_cookie_reading()
+    io::println("cookie_test: ok")
+end
+
+func ~test_parse_cookies() -> void
+    let parsed = cookie::parse("session=abc123; theme=\"dark\"; token=a=b=c; malformed; =noval; session=second")
+    assert((parsed["session"] orelse "") == "abc123", "expected first session value to win")
+    assert((parsed["theme"] orelse "") == "dark", "expected unquoted theme")
+    assert((parsed["token"] orelse "") == "a=b=c", "expected value containing '=' to stay intact")
+    assert(parsed["malformed"] == null, "expected malformed segment ignored")
+
+    let multi = cookie::parse_headers(["a=1; b=2", "c=3; a=override"])
+    assert((multi["a"] orelse "") == "1", "expected first header value to win")
+    assert((multi["b"] orelse "") == "2", "expected b=2")
+    assert((multi["c"] orelse "") == "3", "expected c=3")
+end
+
+func ~test_serialize_and_set_cookies() -> void
+    let basic = cookie::Cookie.init("session", "xyz")
+    assert(basic.serialize() == "session=xyz; Path=/; HttpOnly; SameSite=Lax", "unexpected basic cookie: '${basic.serialize()}'")
+
+    let full = cookie::Cookie.init(
+        name = "auth",
+        value = "tok",
+        path = "/api",
+        domain = "example.com",
+        max_age = 3600,
+        http_only = true,
+        secure = true,
+        same_site = cookie::SameSite.strict
+    )
+    assert(
+        full.serialize() == "auth=tok; Path=/api; Domain=example.com; Max-Age=3600; HttpOnly; Secure; SameSite=Strict",
+        "unexpected full cookie: '${full.serialize()}'"
+    )
+
+    let cross_site = cookie::Cookie.init(
+        name = "csrf",
+        value = "123",
+        http_only = false,
+        secure = true,
+        same_site = cookie::SameSite.none
+    )
+    assert(
+        cross_site.serialize() == "csrf=123; Path=/; Secure; SameSite=None",
+        "unexpected SameSite=None cookie: '${cross_site.serialize()}'"
+    )
+
+    let mut res = http::text("ok")
+    cookie::set(res, basic)
+    cookie::set(res, cross_site)
+    cookie::delete(res, "old_session", path = "/app", domain = "example.com")
+
+    let set_cookies = res.headers.get_all("Set-Cookie")
+    assert(array::len(set_cookies) == 3, "expected 3 separate Set-Cookie headers")
+    assert(set_cookies[0] == "session=xyz; Path=/; HttpOnly; SameSite=Lax", "expected first Set-Cookie")
+    assert(set_cookies[1] == "csrf=123; Path=/; Secure; SameSite=None", "expected second Set-Cookie")
+    assert(
+        set_cookies[2] == "old_session=; Path=/app; Domain=example.com; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "unexpected delete Set-Cookie: '${set_cookies[2]}'"
+    )
+end
+
+func ~test_context_cookie_reading() -> void
+    let app = nox::empty()
+    app.get("/me", func(mut ctx, state)
+        let sid = ctx.cookie("sid") orelse "none"
+        let all = ctx.cookies()
+        let theme = all["theme"] orelse "light"
+        let mut res = http::text("${sid}:${theme}")
+        cookie::set(res, cookie::Cookie.init("seen", "1"))
+        return res
+    end)
+
+    let res = app.dispatch(http::test_request("/me", headers = {"Cookie": "sid=u42; theme=dark"}))
+    assert(res.status == 200, "expected 200")
+    assert((res.text() catch "") == "u42:dark", "expected parsed cookies in handler")
+    assert((res.headers.get("Set-Cookie") orelse "") == "seen=1; Path=/; HttpOnly; SameSite=Lax", "expected Set-Cookie header")
+
+    let no_cookie_res = app.dispatch(http::test_request("/me"))
+    assert((no_cookie_res.text() catch "") == "none:light", "expected defaults when no Cookie header")
+end
