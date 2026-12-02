@@ -8,6 +8,7 @@ import "@/src/nox"
 func run() -> void
     test_parse_cookies()
     test_serialize_and_set_cookies()
+    test_signed_cookies()
     test_context_cookie_reading()
     io::println("cookie_test: ok")
 end
@@ -69,6 +70,30 @@ func ~test_serialize_and_set_cookies() -> void
         set_cookies[2] == "old_session=; Path=/app; Domain=example.com; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
         "unexpected delete Set-Cookie: '${set_cookies[2]}'"
     )
+end
+
+func ~test_signed_cookies() -> void
+    let secret = "super-secret-key"
+    let signed = cookie::sign("user.42@example.com", secret)
+
+    let verified = cookie::verify(signed, secret)
+    assert((verified orelse "") == "user.42@example.com", "expected valid signed cookie to verify")
+
+    assert(cookie::verify(signed, "wrong-secret") == null, "expected wrong secret to fail verification")
+    assert(cookie::verify("${signed}x", secret) == null, "expected tampered signature to fail verification")
+    assert(cookie::verify("no-signature", secret) == null, "expected unsigned value to fail verification")
+
+    let app = nox::App.init(void)
+    app.get("/signed", func(mut ctx, _)
+        let val = ctx.signed_cookie("session", secret) orelse "invalid"
+        return http::text(val)
+    end)
+
+    let ok_res = app.dispatch(http::test_request("/signed", headers = {"Cookie": "session=${signed}"}))
+    assert((ok_res.text() catch "") == "user.42@example.com", "expected verified signed_cookie from Context")
+
+    let bad_res = app.dispatch(http::test_request("/signed", headers = {"Cookie": "session=tampered.bad"}))
+    assert((bad_res.text() catch "") == "invalid", "expected invalid for tampered signed_cookie")
 end
 
 func ~test_context_cookie_reading() -> void

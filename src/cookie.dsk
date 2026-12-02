@@ -1,4 +1,6 @@
 import "std/array"
+import "std/crypto"
+import "std/encoding"
 import "std/http"
 import "std/map"
 import "std/string"
@@ -112,6 +114,49 @@ func delete(mut res: http::Response, name: string, path: string = "/", domain: s
         same_site = null
     )
     res.headers.add("Set-Cookie", "${expired.serialize()}; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+end
+
+func sign(value: string, secret: string) -> string
+    let signature = compute_signature(value, secret)
+    return "${value}.${signature}"
+end
+
+func verify(signed: string, secret: string) -> ?string
+    let dot_pos = last_dot_index(signed)
+    if dot_pos <= 0 then
+        return null
+    end
+
+    let value = string::slice(signed, 0, dot_pos) catch return null
+    let provided = string::slice(signed, dot_pos + 1, string::len(signed)) catch return null
+    if string::len(provided) == 0 then
+        return null
+    end
+
+    let expected = compute_signature(value, secret)
+    if !crypto::equal(provided, expected) then
+        return null
+    end
+
+    return value
+end
+
+func ~compute_signature(value: string, secret: string) -> string
+    let mac = crypto::hmac(value, secret, crypto::Hash.Sha256)
+    return encoding::to_base64(mac, url_safe = true, padding = false)
+end
+
+func ~last_dot_index(text: string) -> int
+    let mut last = -1
+    let mut offset = 0
+    let total = string::len(text)
+    for offset < total do
+        let tail = string::slice(text, offset, total) catch break
+        let found = string::find(tail, ".") orelse break
+        last = offset + found
+        offset = last + 1
+    end
+    return last
 end
 
 func ~parse_into(header: string, mut out: map[string, string]) -> void

@@ -71,7 +71,7 @@ func ~test_logger() -> void
 
     assert(array::len(lines) == 2, "expected 2 log lines")
     assert(string::starts_with(lines[0], "GET /ping 200 "), "expected GET /ping 200 prefix, got '${lines[0]}'")
-    assert(string::ends_with(lines[0], "ms [req-7]"), "expected request id suffix, got '${lines[0]}'")
+    assert(string::ends_with(lines[0], " [req-7]"), "expected request id suffix, got '${lines[0]}'")
     assert(string::starts_with(lines[1], "GET /missing 404 "), "expected 404 log line, got '${lines[1]}'")
 end
 

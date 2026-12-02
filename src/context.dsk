@@ -92,6 +92,11 @@ struct Context
         return parsed[name]
     end
 
+    func signed_cookie(mut self: Context, name: string, secret: string) -> ?string
+        let raw = self.cookie(name) orelse return null
+        return cookie::verify(raw, secret)
+    end
+
     func cookies(mut self: Context) -> map[string, string]
         return self.ensure_cookies()
     end

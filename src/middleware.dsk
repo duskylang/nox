@@ -56,7 +56,7 @@ func logger(
         let started = time::instant()
         let res = next(ctx)
         let elapsed = started.elapsed() catch time::milliseconds(0)
-        let line = format_log_line(ctx, res.status, elapsed.milliseconds(), request_id_key)
+        let line = format_log_line(ctx, res.status, elapsed.to_string(), request_id_key)
         write_log_line(sink, line)
         return res
     end
@@ -118,12 +118,12 @@ func ~generate_hex_id() -> string
     return encoding::to_hex(raw)
 end
 
-func ~format_log_line(ctx: context::Context, status: int, elapsed_ms: int, request_id_key: string) -> string
+func ~format_log_line(ctx: context::Context, status: int, elapsed: string, request_id_key: string) -> string
     let req_id = ctx.get(request_id_key) orelse ""
     if string::len(req_id) > 0 then
-        return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed_ms}ms [${req_id}]"
+        return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed} [${req_id}]"
     end
-    return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed_ms}ms"
+    return "${ctx.req.method} ${ctx.req.path} ${status} ${elapsed}"
 end
 
 func ~write_log_line(sink: ?func(string) -> void, line: string) -> void

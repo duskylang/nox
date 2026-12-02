@@ -112,7 +112,7 @@ See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
 - **JSON**: `ctx.json_body[MyInput]() -> BodyError!MyInput`, `nox::json(value, status = 200) -> http::Response`
 - **Forms**: `ctx.form() -> BodyError!map[string, []string]`, `ctx.form_value("name") -> BodyError!?string`
 - **Multipart**: `ctx.multipart() -> FormError!form::MultipartForm` (`mp.field("title")`, `mp.file("avatar")`)
-- **Cookies (lazy)**: `ctx.cookie("session") -> ?string`, `ctx.cookies() -> map[string, string]`
+- **Cookies (lazy)**: `ctx.cookie("session") -> ?string`, `ctx.signed_cookie("session", secret) -> ?string`, `ctx.cookies() -> map[string, string]`
 - **Metadata**: `ctx.set("key", "value")` and `ctx.get("key") -> ?string`
 
 ## Built-in Middlewares & Static Files
@@ -142,7 +142,8 @@ import "@/src/cookie"
 import "@/src/sse"
 
 let mut res = http::text("signed in")
-cookie::set(res, cookie::Cookie.init("session", "tok", max_age = 3600, secure = true))
+let token = cookie::sign("user:42", secret)
+cookie::set(res, cookie::Cookie.init("session", token, max_age = 3600, secure = true))
 cookie::delete(res, "old_session")
 
 let stream_res = sse::stream(func(mut w: sse::Writer) -> io::IoError!void
