@@ -104,6 +104,27 @@ func ~extract_boundary(content_type: string) -> ?string
     return null
 end
 
+func ~strip_leading_crlf(text: string) -> string
+    if string::starts_with(text, "\r\n") then
+        return string::slice(text, 2, string::len(text)) catch text
+    end
+    if string::starts_with(text, "\n") then
+        return string::slice(text, 1, string::len(text)) catch text
+    end
+    return text
+end
+
+func ~strip_trailing_crlf(text: string) -> string
+    let length = string::len(text)
+    if length >= 2 and string::ends_with(text, "\r\n") then
+        return string::slice(text, 0, length - 2) catch text
+    end
+    if length >= 1 and string::ends_with(text, "\n") then
+        return string::slice(text, 0, length - 1) catch text
+    end
+    return text
+end
+
 func ~parse_single_part(
     part: string,
     mut fields: map[string, []string],
@@ -187,27 +208,6 @@ func ~extract_param(header_val: string, target: string) -> ?string
         return unquote(string::trim(raw))
     end
     return null
-end
-
-func ~strip_leading_crlf(text: string) -> string
-    if string::starts_with(text, "\r\n") then
-        return string::slice(text, 2, string::len(text)) catch text
-    end
-    if string::starts_with(text, "\n") then
-        return string::slice(text, 1, string::len(text)) catch text
-    end
-    return text
-end
-
-func ~strip_trailing_crlf(text: string) -> string
-    let length = string::len(text)
-    if length >= 2 and string::ends_with(text, "\r\n") then
-        return string::slice(text, 0, length - 2) catch text
-    end
-    if length >= 1 and string::ends_with(text, "\n") then
-        return string::slice(text, 0, length - 1) catch text
-    end
-    return text
 end
 
 func ~unquote(raw: string) -> string

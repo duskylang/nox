@@ -603,6 +603,23 @@ func cors(
     return middleware::cors(options = options)
 end
 
+func ~join_paths(prefix: string, path: string) -> string
+    if string::len(prefix) == 0 or prefix == "/" then
+        return path
+    end
+
+    let clean_prefix = strip_trailing_slash(prefix)
+    if string::len(path) == 0 or path == "/" then
+        return clean_prefix
+    end
+
+    if string::starts_with(path, "/") then
+        return "${clean_prefix}${path}"
+    end
+
+    return "${clean_prefix}/${path}"
+end
+
 func ~serve_static_file(
     mut ctx: context::Context,
     dir: string,
@@ -654,18 +671,6 @@ func ~resolve_static_target(dir: string, rel_path: string, index: string) -> ?st
     return resolved
 end
 
-func ~strip_body(res: http::Response) -> http::Response
-    let mut empty_res = http::status(res.status)
-    empty_res.headers = copy(res.headers)
-    return empty_res
-end
-
-func ~default_method_not_allowed(allow_header: string) -> http::Response
-    let mut res = http::status(405)
-    res.headers.set("Allow", allow_header)
-    return res
-end
-
 func ~not_found_response(
     mut ctx: context::Context,
     on_not_found: ?func(mut context::Context) -> http::Response
@@ -677,27 +682,22 @@ func ~not_found_response(
     return http::status(404)
 end
 
-func ~join_paths(prefix: string, path: string) -> string
-    if string::len(prefix) == 0 or prefix == "/" then
-        return path
-    end
-
-    let clean_prefix = strip_trailing_slash(prefix)
-    if string::len(path) == 0 or path == "/" then
-        return clean_prefix
-    end
-
-    if string::starts_with(path, "/") then
-        return "${clean_prefix}${path}"
-    end
-
-    return "${clean_prefix}/${path}"
-end
-
 func ~strip_trailing_slash(path: string) -> string
     let length = string::len(path)
     if length > 1 and string::ends_with(path, "/") then
         return string::slice(path, 0, length - 1) catch path
     end
     return path
+end
+
+func ~strip_body(res: http::Response) -> http::Response
+    let mut empty_res = http::status(res.status)
+    empty_res.headers = copy(res.headers)
+    return empty_res
+end
+
+func ~default_method_not_allowed(allow_header: string) -> http::Response
+    let mut res = http::status(405)
+    res.headers.set("Allow", allow_header)
+    return res
 end

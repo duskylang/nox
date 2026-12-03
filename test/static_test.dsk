@@ -16,6 +16,29 @@ func run() -> void
     io::println("static_test: ok")
 end
 
+func ~setup_fixtures(dir: string) -> void
+    fs::make_dir("${dir}/sub", recursive = true) catch err then
+        assert(false, "failed to create fixture dirs")
+        return
+    end
+    fs::write("${dir}/index.html", "<h1>root</h1>") catch err then
+        assert(false, "failed to write root index.html")
+        return
+    end
+    fs::write("${dir}/app.js", "console.log('nox')") catch err then
+        assert(false, "failed to write app.js")
+        return
+    end
+    fs::write("${dir}/sub/index.html", "<h1>sub</h1>") catch err then
+        assert(false, "failed to write sub/index.html")
+        return
+    end
+    fs::write("${dir}/sub/note.txt", "hello") catch err then
+        assert(false, "failed to write sub/note.txt")
+        return
+    end
+end
+
 func ~test_prefixed_static_over_http(dir: string) -> void
     let app = nox::App.init(void, on_not_found = func(mut ctx: context::Context) -> http::Response
         return http::text("missing:${ctx.req.path}", status = 404)
@@ -130,29 +153,6 @@ func ~test_root_static_and_no_index(dir: string) -> void
     assert(dir_res.status == 404, "expected 404 when index is disabled")
     let file_res = no_index_app.dispatch(http::test_request("/files/sub/note.txt"))
     assert(file_res.status == 200, "expected 200 for file when index is disabled")
-end
-
-func ~setup_fixtures(dir: string) -> void
-    fs::make_dir("${dir}/sub", recursive = true) catch err then
-        assert(false, "failed to create fixture dirs")
-        return
-    end
-    fs::write("${dir}/index.html", "<h1>root</h1>") catch err then
-        assert(false, "failed to write root index.html")
-        return
-    end
-    fs::write("${dir}/app.js", "console.log('nox')") catch err then
-        assert(false, "failed to write app.js")
-        return
-    end
-    fs::write("${dir}/sub/index.html", "<h1>sub</h1>") catch err then
-        assert(false, "failed to write sub/index.html")
-        return
-    end
-    fs::write("${dir}/sub/note.txt", "hello") catch err then
-        assert(false, "failed to write sub/note.txt")
-        return
-    end
 end
 
 func ~cleanup_fixtures(dir: string) -> void

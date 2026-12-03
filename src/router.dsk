@@ -98,18 +98,6 @@ struct RouteTree[H]
         return MatchResult[H](not_found)
     end
 
-    func ~ensure_static_child(mut self: RouteTree[H], node_idx: int, segment: string) -> int
-        let existing = self.nodes[node_idx].static_children[segment]
-        if existing != null then
-            return existing orelse 0
-        end
-
-        let child_idx = array::len(self.nodes)
-        array::append(self.nodes, new_node[H]())
-        self.nodes[node_idx].static_children[segment] = child_idx
-        return child_idx
-    end
-
     func ~ensure_param_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
         let existing_idx = self.nodes[node_idx].param_child
         if existing_idx == -1 then
@@ -138,6 +126,18 @@ struct RouteTree[H]
         let existing_name = self.nodes[node_idx].wildcard_name
         assert(existing_name == name, "nox: conflicting wildcard '*${name}' with existing '*${existing_name}' in route '${path}'")
         return existing_idx
+    end
+
+    func ~ensure_static_child(mut self: RouteTree[H], node_idx: int, segment: string) -> int
+        let existing = self.nodes[node_idx].static_children[segment]
+        if existing != null then
+            return existing orelse 0
+        end
+
+        let child_idx = array::len(self.nodes)
+        array::append(self.nodes, new_node[H]())
+        self.nodes[node_idx].static_children[segment] = child_idx
+        return child_idx
     end
 
     func ~search(
@@ -212,30 +212,6 @@ func ~split_path(path: string) -> []string
     return string::split(trimmed, "/")
 end
 
-func ~join_remaining(segments: []string, start: int) -> string
-    let mut rest: []string = []
-    let mut i = start
-    let seg_count = array::len(segments)
-    for i < seg_count do
-        array::append(rest, segments[i])
-        i = i + 1
-    end
-    return string::join(rest, "/")
-end
-
-func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> void
-    let methods = map::keys(handlers)
-    let mut i = 0
-    let count = array::len(methods)
-    for i < count do
-        let m = methods[i]
-        if !array::contains(allowed, m) then
-            array::append(allowed, m)
-        end
-        i = i + 1
-    end
-end
-
 func ~order_methods(methods: []string) -> []string
     let canonical = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
     let mut ordered: []string = []
@@ -261,4 +237,28 @@ func ~order_methods(methods: []string) -> []string
     end
 
     return ordered
+end
+
+func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> void
+    let methods = map::keys(handlers)
+    let mut i = 0
+    let count = array::len(methods)
+    for i < count do
+        let m = methods[i]
+        if !array::contains(allowed, m) then
+            array::append(allowed, m)
+        end
+        i = i + 1
+    end
+end
+
+func ~join_remaining(segments: []string, start: int) -> string
+    let mut rest: []string = []
+    let mut i = start
+    let seg_count = array::len(segments)
+    for i < seg_count do
+        array::append(rest, segments[i])
+        i = i + 1
+    end
+    return string::join(rest, "/")
 end

@@ -141,22 +141,18 @@ func verify(signed: string, secret: string) -> ?string
     return value
 end
 
-func ~compute_signature(value: string, secret: string) -> string
-    let mac = crypto::hmac(value, secret, crypto::Hash.Sha256)
-    return encoding::to_base64(mac, url_safe = true, padding = false)
-end
-
-func ~last_dot_index(text: string) -> int
-    let mut last = -1
-    let mut offset = 0
-    let total = string::len(text)
-    for offset < total do
-        let tail = string::slice(text, offset, total) catch break
-        let found = string::find(tail, ".") orelse break
-        last = offset + found
-        offset = last + 1
+func ~same_site_label(site: SameSite) -> string
+    when site
+    SameSite.lax then
+        return "Lax"
     end
-    return last
+    SameSite.strict then
+        return "Strict"
+    end
+    SameSite.none then
+        return "None"
+    end
+    end
 end
 
 func ~parse_into(header: string, mut out: map[string, string]) -> void
@@ -200,16 +196,20 @@ func ~unquote(raw: string) -> string
     return string::slice(raw, 1, length - 1) catch raw
 end
 
-func ~same_site_label(site: SameSite) -> string
-    when site
-    SameSite.lax then
-        return "Lax"
+func ~compute_signature(value: string, secret: string) -> string
+    let mac = crypto::hmac(value, secret, crypto::Hash.Sha256)
+    return encoding::to_base64(mac, url_safe = true, padding = false)
+end
+
+func ~last_dot_index(text: string) -> int
+    let mut last = -1
+    let mut offset = 0
+    let total = string::len(text)
+    for offset < total do
+        let tail = string::slice(text, offset, total) catch break
+        let found = string::find(tail, ".") orelse break
+        last = offset + found
+        offset = last + 1
     end
-    SameSite.strict then
-        return "Strict"
-    end
-    SameSite.none then
-        return "None"
-    end
-    end
+    return last
 end
