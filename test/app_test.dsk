@@ -13,12 +13,12 @@ end
 
 error ~AppError = AuthError | DbError | context::BodyError | context::ParamError
 
-struct ~Deps
+struct ~AppState
     app_name: string
 end
 
 struct ~AuthedCtx
-    deps: Deps
+    app: AppState
     user: string
 end
 
@@ -175,8 +175,8 @@ func ~test_intercept_and_use_order() -> void
 end
 
 func ~test_with_transforms_and_error_handling() -> void
-    let deps = Deps(app_name = "nox-test")
-    let mut app = nox::App.init(deps, on_error = map_app_error)
+    let state = AppState(app_name = "nox-test")
+    let mut app = nox::App.init(state, on_error = map_app_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         let mut res = next(ctx)
         res.headers.set("X-Seen-By-Intercept", "yes")
@@ -184,8 +184,8 @@ func ~test_with_transforms_and_error_handling() -> void
     end)
     app.use(func(
         mut ctx: context::Context,
-        state: Deps,
-        next: func(mut context::Context, Deps) -> AppError!http::Response
+        state: AppState,
+        next: func(mut context::Context, AppState) -> AppError!http::Response
     ) -> AppError!http::Response
         ctx.set("mw", "root")
         return try next(ctx, state)
@@ -195,7 +195,7 @@ func ~test_with_transforms_and_error_handling() -> void
 
     let authed = app.with(require_user)
     authed.get("/me", func(mut ctx, state)
-        return http::text("${state.deps.app_name}:${state.user}:${ctx.get("mw") orelse ""}")
+        return http::text("${state.app.app_name}:${state.user}:${ctx.get("mw") orelse ""}")
     end)
 
     authed.with(load_order).get("/orders/:id", func(mut ctx, state)
@@ -223,8 +223,8 @@ func ~test_with_transforms_and_error_handling() -> void
 end
 
 func ~test_standalone_router_mounting() -> void
-    let deps = Deps(app_name = "modular")
-    let app = nox::App.init(deps, on_error = map_app_error)
+    let state = AppState(app_name = "modular")
+    let app = nox::App.init(state, on_error = map_app_error)
 
     let mut users_router = nox::Router[AuthedCtx, AppError].init()
     users_router.use(func(
@@ -285,13 +285,13 @@ func ~test_auto_head_fallback() -> void
     assert(no_head.status == 405, "expected 405 when auto_head is false")
 end
 
-func ~handle_health(mut ctx: context::Context, state: Deps) -> none!http::Response
+func ~handle_health(mut ctx: context::Context, state: AppState) -> none!http::Response
     return nox::json(PingPayload(message = state.app_name))
 end
 
-func ~require_user(mut ctx: context::Context, deps: Deps) -> AuthError!AuthedCtx
+func ~require_user(mut ctx: context::Context, state: AppState) -> AuthError!AuthedCtx
     let user = ctx.req.headers.get("X-User") orelse return AuthError.unauthorized
-    return AuthedCtx(deps = deps, user = user)
+    return AuthedCtx(app = state, user = user)
 end
 
 func ~load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!OrderCtx

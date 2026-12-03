@@ -2,9 +2,9 @@ import "std/http"
 import "@/src/context"
 import "@/examples/tasks/types"
 
-func require_user(mut ctx: context::Context, deps: types::Deps) -> types::AuthError!types::AuthedCtx
+func require_user(mut ctx: context::Context, state: types::AppState) -> types::AuthError!types::AuthedCtx
     let user = ctx.req.headers.get("X-User") orelse return types::AuthError.unauthorized
-    return types::AuthedCtx(deps = deps, user = user)
+    return types::AuthedCtx(app = state, user = user)
 end
 
 func attach_service_header(

@@ -10,12 +10,12 @@ end
 
 error AppError = AuthError | TaskError | context::BodyError | context::ParamError
 
-struct Deps
+struct AppState
     service_name: string
 end
 
 struct AuthedCtx
-    deps: Deps
+    app: AppState
     user: string
 end
 

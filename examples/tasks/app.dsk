@@ -10,9 +10,9 @@ struct ~HealthReply
     status: string
 end
 
-func build_app() -> nox::App[types::Deps, types::AppError]
-    let deps = types::Deps(service_name = "tasks-api")
-    let mut app = nox::App.init(deps, on_error = map_error)
+func build_app() -> nox::App[types::AppState, types::AppError]
+    let state = types::AppState(service_name = "tasks-api")
+    let mut app = nox::App.init(state, on_error = map_error)
 
     app.intercept(auth::attach_service_header)
     app.get("/health", func(mut ctx, state)

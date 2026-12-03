@@ -5,7 +5,7 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
 ## Features
 
 - **Unified typed model**: `App[S, E]`, `Group[S, E]`, and standalone `Router[S, E]` carry your request state type `S` and error union `E`.
-- **State transformations (`.with(...)`)**: Derive narrower typed contexts per route or group (for example `Deps -> AuthedCtx -> OrderCtx`) while preserving all parent middlewares.
+- **State transformations (`.with(...)`)**: Derive narrower typed contexts per route or group (for example `AppState -> AuthedCtx -> OrderCtx`) while preserving all parent middlewares.
 - **Two-layer middleware**:
   - `app.intercept(...)` runs outside the router and `on_error` (non-generic HTTP boundary for logging, request IDs, CORS, and preflight handling).
   - `.use(...)` runs inside the router with full access to `S` and `try`.
@@ -52,18 +52,18 @@ end
 
 error AppError = AuthError | context::BodyError | context::ParamError
 
-struct Deps
+struct AppState
     service: string
 end
 
 struct AuthedCtx
-    deps: Deps
+    app: AppState
     user: string
 end
 
-func require_user(mut ctx: context::Context, deps: Deps) -> AuthError!AuthedCtx
+func require_user(mut ctx: context::Context, state: AppState) -> AuthError!AuthedCtx
     let user = ctx.req.headers.get("X-User") orelse return AuthError.unauthorized
-    return AuthedCtx(deps = deps, user = user)
+    return AuthedCtx(app = state, user = user)
 end
 
 func tasks_router() -> nox::Router[AuthedCtx, AppError]
@@ -78,9 +78,9 @@ func tasks_router() -> nox::Router[AuthedCtx, AppError]
     return r
 end
 
-func build_app() -> nox::App[Deps, AppError]
-    let deps = Deps(service = "tasks-api")
-    let mut app = nox::App.init(deps, on_error = map_error)
+func build_app() -> nox::App[AppState, AppError]
+    let state = AppState(service = "tasks-api")
+    let mut app = nox::App.init(state, on_error = map_error)
 
     app.get("/health", func(mut ctx, state)
         return http::text(state.service)
