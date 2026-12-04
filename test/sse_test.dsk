@@ -1,5 +1,7 @@
 import "std/http"
 import "std/io"
+import "std/task"
+import "std/time"
 import "@/src/nox"
 import "@/src/sse"
 
@@ -29,10 +31,17 @@ end
 
 func test_sse_stream_over_http() -> void
     let app = nox::App.init(void)
+    let mut received_frames = 0
     app.get("/events", func(mut ctx, state)
         return sse::stream(func(mut w: sse::Writer) -> io::IoError!void
-            try w.comment("connected")
             try w.send("hello", event = "greet", id = "1")
+            for received_frames < 1 do
+                task::sleep(time::milliseconds(1))
+            end
+            try w.comment("connected")
+            for received_frames < 2 do
+                task::sleep(time::milliseconds(1))
+            end
             try w.send_json(Tick(seq = 2), event = "tick", id = "2")
         end)
     end)
@@ -47,7 +56,7 @@ func test_sse_stream_over_http() -> void
         server.serve(handler)
     end)
 
-    let res = http::request("http://127.0.0.1:${port}/events", method = "GET") catch err then
+    let mut res = http::open("http://127.0.0.1:${port}/events") catch err then
         server.close()
         assert(false, "GET /events failed")
         return
@@ -57,9 +66,22 @@ func test_sse_stream_over_http() -> void
     assert((res.headers.get("Content-Type") orelse "") == "text/event-stream; charset=utf-8", "expected event-stream Content-Type")
     assert((res.headers.get("Cache-Control") orelse "") == "no-cache", "expected Cache-Control: no-cache")
 
-    let expected_body = ": connected\n\nid: 1\nevent: greet\ndata: hello\n\nid: 2\nevent: tick\ndata: {\"seq\":2}\n\n"
-    let actual_body = res.text() catch ""
-    assert(actual_body == expected_body, "unexpected SSE body: '${actual_body}'")
+    expect_frame(res, ["id: 1", "event: greet", "data: hello"])
+    received_frames = 1
+    expect_frame(res, [": connected"])
+    received_frames = 2
+    let tail = res.read_all(timeout = time::seconds(3)) catch ""
+    assert(tail == "id: 2\nevent: tick\ndata: {\"seq\":2}\n\n", "unexpected final SSE event: '${tail}'")
 
+    res.close()
     server.close()
+end
+
+func expect_frame(mut res: http::ResponseStream, lines: []string) -> void
+    for lines: line do
+        let actual = res.read_line(timeout = time::seconds(3)) catch null
+        assert(actual == line, "expected SSE line '${line}' while the stream is open")
+    end
+    let separator = res.read_line(timeout = time::seconds(3)) catch null
+    assert(separator == "", "expected an empty line terminating the SSE frame")
 end

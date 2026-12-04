@@ -37,6 +37,7 @@ pub struct Writer
 
     pub func send_event(mut self: Writer, ev: Event) -> io::IoError!void
         try self.body.write(ev.format())
+        try self.body.flush()
     end
 
     pub func send_json[T](
@@ -52,6 +53,7 @@ pub struct Writer
 
     pub func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
         try self.body.write(": ${text}\n\n")
+        try self.body.flush()
     end
 end
 
