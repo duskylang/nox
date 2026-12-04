@@ -2,14 +2,14 @@ import "std/array"
 import "std/string"
 import "std/url"
 
-func parse_urlencoded(body: string) -> map[string, []string]
+pub func parse_urlencoded(body: string) -> map[string, []string]
     if string::len(body) == 0 then
         return {}
     end
     return url::parse_query(body) catch {}
 end
 
-func parse_multipart(content_type: string, body: string) -> FormError!MultipartForm
+pub func parse_multipart(content_type: string, body: string) -> FormError!MultipartForm
     let boundary = extract_boundary(content_type) orelse return FormError.missing_boundary
     let delimiter = "--${boundary}"
     let raw_parts = string::split(body, delimiter)
@@ -41,17 +41,17 @@ func parse_multipart(content_type: string, body: string) -> FormError!MultipartF
     return MultipartForm(fields = fields, files = files)
 end
 
-error FormError
+pub error FormError
     read_failed
     missing_boundary
     invalid_multipart
 end
 
-struct MultipartForm
+pub struct MultipartForm
     fields: map[string, []string]
     files: map[string, []UploadedFile]
 
-    func field(self: MultipartForm, name: string) -> ?string
+    pub func field(self: MultipartForm, name: string) -> ?string
         let values = self.fields[name] orelse return null
         if array::len(values) == 0 then
             return null
@@ -59,11 +59,11 @@ struct MultipartForm
         return values[0]
     end
 
-    func field_all(self: MultipartForm, name: string) -> []string
+    pub func field_all(self: MultipartForm, name: string) -> []string
         return self.fields[name] orelse []
     end
 
-    func file(self: MultipartForm, name: string) -> ?UploadedFile
+    pub func file(self: MultipartForm, name: string) -> ?UploadedFile
         let items = self.files[name] orelse return null
         if array::len(items) == 0 then
             return null
@@ -71,19 +71,19 @@ struct MultipartForm
         return items[0]
     end
 
-    func file_all(self: MultipartForm, name: string) -> []UploadedFile
+    pub func file_all(self: MultipartForm, name: string) -> []UploadedFile
         return self.files[name] orelse []
     end
 end
 
-struct UploadedFile
+pub struct UploadedFile
     name: string
     filename: string
     content_type: string
     content: string
 end
 
-func ~extract_boundary(content_type: string) -> ?string
+func extract_boundary(content_type: string) -> ?string
     let segments = string::split(content_type, ";")
     let mut i = 0
     let count = array::len(segments)
@@ -104,7 +104,7 @@ func ~extract_boundary(content_type: string) -> ?string
     return null
 end
 
-func ~strip_leading_crlf(text: string) -> string
+func strip_leading_crlf(text: string) -> string
     if string::starts_with(text, "\r\n") then
         return string::slice(text, 2, string::len(text)) catch text
     end
@@ -114,7 +114,7 @@ func ~strip_leading_crlf(text: string) -> string
     return text
 end
 
-func ~strip_trailing_crlf(text: string) -> string
+func strip_trailing_crlf(text: string) -> string
     let length = string::len(text)
     if length >= 2 and string::ends_with(text, "\r\n") then
         return string::slice(text, 0, length - 2) catch text
@@ -125,7 +125,7 @@ func ~strip_trailing_crlf(text: string) -> string
     return text
 end
 
-func ~parse_single_part(
+func parse_single_part(
     part: string,
     mut fields: map[string, []string],
     mut files: map[string, []UploadedFile]
@@ -191,7 +191,7 @@ func ~parse_single_part(
     fields[field_name] = values
 end
 
-func ~extract_param(header_val: string, target: string) -> ?string
+func extract_param(header_val: string, target: string) -> ?string
     let prefix = "${target}="
     let prefix_len = string::len(prefix)
     let segments = string::split(header_val, ";")
@@ -210,7 +210,7 @@ func ~extract_param(header_val: string, target: string) -> ?string
     return null
 end
 
-func ~unquote(raw: string) -> string
+func unquote(raw: string) -> string
     let length = string::len(raw)
     let is_quoted = length >= 2 and string::starts_with(raw, "\"") and string::ends_with(raw, "\"")
     if !is_quoted then

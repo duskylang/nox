@@ -2,7 +2,7 @@ import "std/http"
 import "std/io"
 import "@/examples/tasks/app" as tasks_app
 
-func run() -> void
+pub func run() -> void
     let app = tasks_app::build_app()
 
     let health = app.dispatch(http::test_request("/health"))

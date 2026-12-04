@@ -5,7 +5,7 @@ import "@/src/context"
 import "@/src/cookie"
 import "@/src/nox"
 
-func run() -> void
+pub func run() -> void
     test_parse_cookies()
     test_serialize_and_set_cookies()
     test_signed_cookies()
@@ -13,7 +13,7 @@ func run() -> void
     io::println("cookie_test: ok")
 end
 
-func ~test_parse_cookies() -> void
+func test_parse_cookies() -> void
     let parsed = cookie::parse("session=abc123; theme=\"dark\"; token=a=b=c; malformed; =noval; session=second")
     assert((parsed["session"] orelse "") == "abc123", "expected first session value to win")
     assert((parsed["theme"] orelse "") == "dark", "expected unquoted theme")
@@ -26,7 +26,7 @@ func ~test_parse_cookies() -> void
     assert((multi["c"] orelse "") == "3", "expected c=3")
 end
 
-func ~test_serialize_and_set_cookies() -> void
+func test_serialize_and_set_cookies() -> void
     let basic = cookie::Cookie.init("session", "xyz")
     assert(basic.serialize() == "session=xyz; Path=/; HttpOnly; SameSite=Lax", "unexpected basic cookie: '${basic.serialize()}'")
 
@@ -72,7 +72,7 @@ func ~test_serialize_and_set_cookies() -> void
     )
 end
 
-func ~test_signed_cookies() -> void
+func test_signed_cookies() -> void
     let secret = "super-secret-key"
     let signed = cookie::sign("user.42@example.com", secret)
 
@@ -96,7 +96,7 @@ func ~test_signed_cookies() -> void
     assert((bad_res.text() catch "") == "invalid", "expected invalid for tampered signed_cookie")
 end
 
-func ~test_context_cookie_reading() -> void
+func test_context_cookie_reading() -> void
     let app = nox::App.init(void)
     app.get("/me", func(mut ctx, state)
         let sid = ctx.cookie("sid") orelse "none"

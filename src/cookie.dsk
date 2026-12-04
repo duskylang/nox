@@ -5,7 +5,7 @@ import "std/http"
 import "std/map"
 import "std/string"
 
-struct Cookie
+pub struct Cookie
     name: string
     value: string
     path: string
@@ -15,7 +15,7 @@ struct Cookie
     secure: bool
     same_site: ?SameSite
 
-    func init(
+    pub func init(
         name: string,
         value: string,
         path: string = "/",
@@ -37,7 +37,7 @@ struct Cookie
         )
     end
 
-    func serialize(self: Cookie) -> string
+    pub func serialize(self: Cookie) -> string
         let mut parts: []string = []
         array::append(parts, "${self.name}=${self.value}")
 
@@ -75,19 +75,19 @@ struct Cookie
     end
 end
 
-enum SameSite
+pub enum SameSite
     lax
     strict
     none
 end
 
-func parse(header: string) -> map[string, string]
+pub func parse(header: string) -> map[string, string]
     let mut out: map[string, string] = {}
     parse_into(header, out)
     return out
 end
 
-func parse_headers(headers: []string) -> map[string, string]
+pub func parse_headers(headers: []string) -> map[string, string]
     let mut out: map[string, string] = {}
     let mut i = 0
     let count = array::len(headers)
@@ -98,11 +98,11 @@ func parse_headers(headers: []string) -> map[string, string]
     return out
 end
 
-func set(mut res: http::Response, c: Cookie) -> void
+pub func set(mut res: http::Response, c: Cookie) -> void
     res.headers.add("Set-Cookie", c.serialize())
 end
 
-func delete(mut res: http::Response, name: string, path: string = "/", domain: string = "") -> void
+pub func delete(mut res: http::Response, name: string, path: string = "/", domain: string = "") -> void
     let expired = Cookie.init(
         name = name,
         value = "",
@@ -116,12 +116,12 @@ func delete(mut res: http::Response, name: string, path: string = "/", domain: s
     res.headers.add("Set-Cookie", "${expired.serialize()}; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
 end
 
-func sign(value: string, secret: string) -> string
+pub func sign(value: string, secret: string) -> string
     let signature = compute_signature(value, secret)
     return "${value}.${signature}"
 end
 
-func verify(signed: string, secret: string) -> ?string
+pub func verify(signed: string, secret: string) -> ?string
     let dot_pos = last_dot_index(signed)
     if dot_pos <= 0 then
         return null
@@ -141,7 +141,7 @@ func verify(signed: string, secret: string) -> ?string
     return value
 end
 
-func ~same_site_label(site: SameSite) -> string
+func same_site_label(site: SameSite) -> string
     when site
     SameSite.lax then
         return "Lax"
@@ -155,7 +155,7 @@ func ~same_site_label(site: SameSite) -> string
     end
 end
 
-func ~parse_into(header: string, mut out: map[string, string]) -> void
+func parse_into(header: string, mut out: map[string, string]) -> void
     if string::len(header) == 0 then
         return
     end
@@ -187,7 +187,7 @@ func ~parse_into(header: string, mut out: map[string, string]) -> void
     end
 end
 
-func ~unquote(raw: string) -> string
+func unquote(raw: string) -> string
     let length = string::len(raw)
     let is_quoted = length >= 2 and string::starts_with(raw, "\"") and string::ends_with(raw, "\"")
     if !is_quoted then
@@ -196,12 +196,12 @@ func ~unquote(raw: string) -> string
     return string::slice(raw, 1, length - 1) catch raw
 end
 
-func ~compute_signature(value: string, secret: string) -> string
+func compute_signature(value: string, secret: string) -> string
     let mac = crypto::hmac(value, secret, crypto::Hash.Sha256)
     return encoding::to_base64(mac, url_safe = true, padding = false)
 end
 
-func ~last_dot_index(text: string) -> int
+func last_dot_index(text: string) -> int
     let mut last = -1
     let mut offset = 0
     let total = string::len(text)

@@ -4,7 +4,7 @@ import "std/io"
 import "std/json"
 import "std/string"
 
-func stream(
+pub func stream(
     handler: func(mut Writer) -> io::IoError!void,
     status: int = 200
 ) -> http::Response
@@ -21,10 +21,10 @@ func stream(
     return res
 end
 
-struct Writer
+pub struct Writer
     ~body: http::BodyWriter
 
-    func send(
+    pub func send(
         mut self: Writer,
         data: string,
         event: string = "",
@@ -35,11 +35,11 @@ struct Writer
         try self.send_event(ev)
     end
 
-    func send_event(mut self: Writer, ev: Event) -> io::IoError!void
+    pub func send_event(mut self: Writer, ev: Event) -> io::IoError!void
         try self.body.write(ev.format())
     end
 
-    func send_json[T](
+    pub func send_json[T](
         mut self: Writer,
         value: T,
         event: string = "",
@@ -50,18 +50,18 @@ struct Writer
         try self.send(encoded, event = event, id = id, retry = retry)
     end
 
-    func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
+    pub func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
         try self.body.write(": ${text}\n\n")
     end
 end
 
-struct Event
+pub struct Event
     data: string
     event: string
     id: string
     retry: int
 
-    func init(
+    pub func init(
         data: string,
         event: string = "",
         id: string = "",
@@ -75,7 +75,7 @@ struct Event
         )
     end
 
-    func format(self: Event) -> string
+    pub func format(self: Event) -> string
         let mut lines: []string = []
 
         if string::len(self.id) > 0 then
@@ -103,7 +103,7 @@ struct Event
     end
 end
 
-func ~strip_trailing_cr(line: string) -> string
+func strip_trailing_cr(line: string) -> string
     let length = string::len(line)
     if length > 0 and string::ends_with(line, "\r") then
         return string::slice(line, 0, length - 1) catch line

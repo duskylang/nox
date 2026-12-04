@@ -6,7 +6,7 @@ import "@/src/context"
 import "@/src/middleware"
 import "@/src/nox"
 
-func run() -> void
+pub func run() -> void
     test_request_id()
     test_logger()
     test_cors_defaults_and_preflight()
@@ -14,7 +14,7 @@ func run() -> void
     io::println("middleware_test: ok")
 end
 
-func ~test_request_id() -> void
+func test_request_id() -> void
     let mut app = nox::App.init(void)
     app.intercept(nox::request_id())
     app.get("/id", func(mut ctx, state)
@@ -49,7 +49,7 @@ func ~test_request_id() -> void
     assert((trace_res.text() catch "") == "fixed-99", "expected custom context key")
 end
 
-func ~test_logger() -> void
+func test_logger() -> void
     let mut lines: []string = []
     let sink: func(string) -> void = func(line: string) -> void
         array::append(lines, line)
@@ -75,7 +75,7 @@ func ~test_logger() -> void
     assert(string::starts_with(lines[1], "GET /missing 404 "), "expected 404 log line, got '${lines[1]}'")
 end
 
-func ~test_cors_defaults_and_preflight() -> void
+func test_cors_defaults_and_preflight() -> void
     let mut app = nox::App.init(void)
     app.intercept(nox::cors())
     app.get("/data", func(mut ctx, state)
@@ -105,7 +105,7 @@ func ~test_cors_defaults_and_preflight() -> void
     assert((preflight.headers.get("Access-Control-Allow-Headers") orelse "") == "Content-Type, Authorization", "expected echoed Allow-Headers")
 end
 
-func ~test_cors_restricted_origins_and_credentials() -> void
+func test_cors_restricted_origins_and_credentials() -> void
     let opts = middleware::CorsOptions(
         allow_origins = ["https://app.example"],
         allow_methods = ["GET", "POST"],

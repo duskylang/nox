@@ -3,7 +3,7 @@ import "std/io"
 import "@/src/context"
 import "@/src/nox"
 
-func run() -> void
+pub func run() -> void
     test_empty_app_and_methods()
     test_404_and_405_and_custom_not_found()
     test_intercept_and_use_order()
@@ -13,35 +13,35 @@ func run() -> void
     io::println("app_test: ok")
 end
 
-struct ~AppState
+struct AppState
     app_name: string
 end
 
-error ~AppError = AuthError | DbError | context::BodyError | context::ParamError
+error AppError = AuthError | DbError | context::BodyError | context::ParamError
 
-error ~AuthError
+error AuthError
     unauthorized
 end
 
-error ~DbError
+error DbError
     not_found
 end
 
-struct ~AuthedCtx
+struct AuthedCtx
     app: AppState
     user: string
 end
 
-struct ~PingPayload
+struct PingPayload
     message: string
 end
 
-struct ~OrderCtx
+struct OrderCtx
     authed: AuthedCtx
     order_id: int
 end
 
-func ~test_empty_app_and_methods() -> void
+func test_empty_app_and_methods() -> void
     let app = nox::App.init(void)
     app.get("/ping", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::text("get")
@@ -75,7 +75,7 @@ func ~test_empty_app_and_methods() -> void
     assert(head_res.status == 200, "expected HEAD 200")
 end
 
-func ~test_404_and_405_and_custom_not_found() -> void
+func test_404_and_405_and_custom_not_found() -> void
     let app = nox::App.init(void)
     app.post("/items", func(mut ctx: context::Context, state: void) -> none!http::Response
         return http::status(201)
@@ -109,7 +109,7 @@ func ~test_404_and_405_and_custom_not_found() -> void
     assert((custom_405.headers.get("Allow") orelse "") == "GET", "expected Allow header preserved on custom 405")
 end
 
-func ~test_intercept_and_use_order() -> void
+func test_intercept_and_use_order() -> void
     let mut app = nox::App.init(void)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
         ctx.set("trace", "i1>")
@@ -174,7 +174,7 @@ func ~test_intercept_and_use_order() -> void
     assert((res_404.headers.get("X-Outer") orelse "") == "1", "intercept must wrap 404")
 end
 
-func ~test_with_transforms_and_error_handling() -> void
+func test_with_transforms_and_error_handling() -> void
     let state = AppState(app_name = "nox-test")
     let mut app = nox::App.init(state, on_error = map_app_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
@@ -222,7 +222,7 @@ func ~test_with_transforms_and_error_handling() -> void
     assert_response(order_bad_id, 400, "bad param")
 end
 
-func ~test_standalone_router_mounting() -> void
+func test_standalone_router_mounting() -> void
     let state = AppState(app_name = "modular")
     let app = nox::App.init(state, on_error = map_app_error)
 
@@ -252,7 +252,7 @@ func ~test_standalone_router_mounting() -> void
     assert_response(item_res, 200, "item:grace:7")
 end
 
-func ~test_auto_head_fallback() -> void
+func test_auto_head_fallback() -> void
     let app = nox::App.init(void)
     app.get("/doc/:id", func(mut ctx, state)
         let mut res = http::text("doc:${ctx.param("id") orelse ""}")
@@ -285,16 +285,16 @@ func ~test_auto_head_fallback() -> void
     assert(no_head.status == 405, "expected 405 when auto_head is false")
 end
 
-func ~handle_health(mut ctx: context::Context, state: AppState) -> none!http::Response
+func handle_health(mut ctx: context::Context, state: AppState) -> none!http::Response
     return nox::json(PingPayload(message = state.app_name))
 end
 
-func ~require_user(mut ctx: context::Context, state: AppState) -> AuthError!AuthedCtx
+func require_user(mut ctx: context::Context, state: AppState) -> AuthError!AuthedCtx
     let user = ctx.req.headers.get("X-User") orelse return AuthError.unauthorized
     return AuthedCtx(app = state, user = user)
 end
 
-func ~load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!OrderCtx
+func load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!OrderCtx
     let id = try ctx.param_int("id")
     if id == 999 then
         return DbError.not_found
@@ -302,7 +302,7 @@ func ~load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!Order
     return OrderCtx(authed = authed, order_id = id)
 end
 
-func ~map_app_error(mut ctx: context::Context, err: AppError) -> http::Response
+func map_app_error(mut ctx: context::Context, err: AppError) -> http::Response
     when err
     AuthError.unauthorized then
         return http::text("unauthorized", status = 401)
@@ -325,7 +325,7 @@ func ~map_app_error(mut ctx: context::Context, err: AppError) -> http::Response
     end
 end
 
-func ~assert_response(res: http::Response, expected_status: int, expected_body: string) -> void
+func assert_response(res: http::Response, expected_status: int, expected_body: string) -> void
     assert(res.status == expected_status, "expected status ${expected_status}, got ${res.status}")
     let body = res.text() catch ""
     assert(body == expected_body, "expected body '${expected_body}', got '${body}'")

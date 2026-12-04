@@ -6,14 +6,14 @@ import "std/url"
 import "@/src/cookie"
 import "@/src/form"
 
-struct Context
+pub struct Context
     req: http::Request
     ~params: map[string, string]
     ~values: map[string, string]
     ~query_cache: ?map[string, []string]
     ~cookie_cache: ?map[string, string]
 
-    func init(req: http::Request) -> Context
+    pub func init(req: http::Request) -> Context
         return Context(
             req = req,
             params = {},
@@ -23,16 +23,16 @@ struct Context
         )
     end
 
-    func param(self: Context, name: string) -> ?string
+    pub func param(self: Context, name: string) -> ?string
         return self.params[name]
     end
 
-    func param_int(self: Context, name: string) -> ParamError!int
+    pub func param_int(self: Context, name: string) -> ParamError!int
         let raw = self.params[name] orelse return ParamError.missing_param
         return string::to_int(raw) catch return ParamError.invalid_int
     end
 
-    func query(mut self: Context, name: string) -> ?string
+    pub func query(mut self: Context, name: string) -> ?string
         let parsed = self.ensure_query()
         let values = parsed[name] orelse return null
         if array::len(values) == 0 then
@@ -41,28 +41,28 @@ struct Context
         return values[0]
     end
 
-    func query_all(mut self: Context, name: string) -> []string
+    pub func query_all(mut self: Context, name: string) -> []string
         let parsed = self.ensure_query()
         return parsed[name] orelse []
     end
 
-    func query_int(mut self: Context, name: string) -> ParamError!?int
+    pub func query_int(mut self: Context, name: string) -> ParamError!?int
         let raw = self.query(name) orelse return null
         let parsed = string::to_int(raw) catch return ParamError.invalid_int
         return parsed
     end
 
-    func json_body[T](self: Context) -> BodyError!T
+    pub func json_body[T](self: Context) -> BodyError!T
         let body_text = self.req.text() catch return BodyError.read_failed
         return json::decode[T](body_text) catch return BodyError.invalid_json
     end
 
-    func form(self: Context) -> BodyError!map[string, []string]
+    pub func form(self: Context) -> BodyError!map[string, []string]
         let body_text = self.req.text() catch return BodyError.read_failed
         return form::parse_urlencoded(body_text)
     end
 
-    func form_value(self: Context, name: string) -> BodyError!?string
+    pub func form_value(self: Context, name: string) -> BodyError!?string
         let values = try self.form()
         let items = values[name] orelse return null
         if array::len(items) == 0 then
@@ -71,39 +71,39 @@ struct Context
         return items[0]
     end
 
-    func multipart(self: Context) -> form::FormError!form::MultipartForm
+    pub func multipart(self: Context) -> form::FormError!form::MultipartForm
         let content_type = self.req.headers.get("Content-Type") orelse ""
         let body_text = self.req.text() catch return form::FormError.read_failed
         return try form::parse_multipart(content_type, body_text)
     end
 
-    func cookie(mut self: Context, name: string) -> ?string
+    pub func cookie(mut self: Context, name: string) -> ?string
         let parsed = self.ensure_cookies()
         return parsed[name]
     end
 
-    func signed_cookie(mut self: Context, name: string, secret: string) -> ?string
+    pub func signed_cookie(mut self: Context, name: string, secret: string) -> ?string
         let raw = self.cookie(name) orelse return null
         return cookie::verify(raw, secret)
     end
 
-    func cookies(mut self: Context) -> map[string, string]
+    pub func cookies(mut self: Context) -> map[string, string]
         return self.ensure_cookies()
     end
 
-    func set(mut self: Context, key: string, value: string) -> void
+    pub func set(mut self: Context, key: string, value: string) -> void
         self.values[key] = value
     end
 
-    func get(self: Context, key: string) -> ?string
+    pub func get(self: Context, key: string) -> ?string
         return self.values[key]
     end
 
-    func set_params(mut self: Context, params: map[string, string]) -> void
+    pub func set_params(mut self: Context, params: map[string, string]) -> void
         self.params = copy(params)
     end
 
-    func ~ensure_query(mut self: Context) -> map[string, []string]
+    func ensure_query(mut self: Context) -> map[string, []string]
         let cached = self.query_cache
         if cached != null then
             return cached orelse {}
@@ -121,7 +121,7 @@ struct Context
         return parsed
     end
 
-    func ~ensure_cookies(mut self: Context) -> map[string, string]
+    func ensure_cookies(mut self: Context) -> map[string, string]
         let cached = self.cookie_cache
         if cached != null then
             return cached orelse {}
@@ -134,17 +134,17 @@ struct Context
     end
 end
 
-error ParamError
+pub error ParamError
     missing_param
     invalid_int
 end
 
-error BodyError
+pub error BodyError
     read_failed
     invalid_json
 end
 
-func json[T](value: T, status: int = 200) -> http::Response
+pub func json[T](value: T, status: int = 200) -> http::Response
     let encoded = json::encode(value) catch return http::status(500)
     return http::json_text(encoded, status = status)
 end

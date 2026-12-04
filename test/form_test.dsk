@@ -4,14 +4,14 @@ import "std/io"
 import "@/src/context"
 import "@/src/form"
 
-func run() -> void
+pub func run() -> void
     test_urlencoded_form()
     test_multipart_fields_and_files()
     test_multipart_errors()
     io::println("form_test: ok")
 end
 
-func ~test_urlencoded_form() -> void
+func test_urlencoded_form() -> void
     let req = http::test_request(
         "/login",
         method = "POST",
@@ -28,7 +28,7 @@ func ~test_urlencoded_form() -> void
     assert(array::len(tags) == 2 and tags[0] == "a" and tags[1] == "b", "expected multi-value form field")
 end
 
-func ~test_multipart_fields_and_files() -> void
+func test_multipart_fields_and_files() -> void
     let boundary = "----NoxBoundary123"
     let body = "--${boundary}\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHello World\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nfirst\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nsecond\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"pic.txt\"\r\nContent-Type: text/plain\r\n\r\nfile-bytes-here\r\n--${boundary}--\r\n"
 
@@ -55,7 +55,7 @@ func ~test_multipart_fields_and_files() -> void
     assert(uploaded.content == "file-bytes-here", "expected file content, got '${uploaded.content}'")
 end
 
-func ~test_multipart_errors() -> void
+func test_multipart_errors() -> void
     let missing_boundary_req = http::test_request(
         "/upload",
         method = "POST",

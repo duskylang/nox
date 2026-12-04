@@ -3,17 +3,17 @@ import "std/io"
 import "@/src/nox"
 import "@/src/sse"
 
-func run() -> void
+pub func run() -> void
     test_event_formatting()
     test_sse_stream_over_http()
     io::println("sse_test: ok")
 end
 
-struct ~Tick
+struct Tick
     seq: int
 end
 
-func ~test_event_formatting() -> void
+func test_event_formatting() -> void
     let simple = sse::Event.init("hello")
     assert(simple.format() == "data: hello\n\n", "unexpected simple SSE event")
 
@@ -27,7 +27,7 @@ func ~test_event_formatting() -> void
     assert(full.format() == expected, "unexpected full SSE event: '${full.format()}'")
 end
 
-func ~test_sse_stream_over_http() -> void
+func test_sse_stream_over_http() -> void
     let app = nox::App.init(void)
     app.get("/events", func(mut ctx, state)
         return sse::stream(func(mut w: sse::Writer) -> io::IoError!void

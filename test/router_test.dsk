@@ -3,7 +3,7 @@ import "std/array"
 import "std/string"
 import "@/src/router"
 
-func run() -> void
+pub func run() -> void
     test_static_and_trailing_slashes()
     test_params_precedence_and_backtracking()
     test_wildcard_backtrack_clears_params()
@@ -11,7 +11,7 @@ func run() -> void
     io::println("router_test: ok")
 end
 
-func ~test_static_and_trailing_slashes() -> void
+func test_static_and_trailing_slashes() -> void
     let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/", "root")
     tree.insert("GET", "/users", "users")
@@ -28,7 +28,7 @@ func ~test_static_and_trailing_slashes() -> void
     expect_method_not_allowed(tree, "POST", "/", 1)
 end
 
-func ~test_params_precedence_and_backtracking() -> void
+func test_params_precedence_and_backtracking() -> void
     let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/users/me", "user_me")
     tree.insert("GET", "/users/:id", "user_by_id")
@@ -65,7 +65,7 @@ func ~test_params_precedence_and_backtracking() -> void
     expect_not_found(tree, "GET", "/files")
 end
 
-func ~test_wildcard_backtrack_clears_params() -> void
+func test_wildcard_backtrack_clears_params() -> void
     let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/a/:x/c", "param_route")
     tree.insert("GET", "/a/*rest", "wild_route")
@@ -75,7 +75,7 @@ func ~test_wildcard_backtrack_clears_params() -> void
     assert(p["x"] == null, "expected backtracked param x to be removed")
 end
 
-func ~test_root_wildcard() -> void
+func test_root_wildcard() -> void
     let mut tree = router::RouteTree[string].init()
     tree.insert("GET", "/*rest", "catch_all")
 
@@ -86,7 +86,7 @@ func ~test_root_wildcard() -> void
     assert((p2["rest"] orelse "") == "a/b", "expected a/b")
 end
 
-func ~expect_found(tree: router::RouteTree[string], method: string, path: string, expected: string) -> map[string, string]
+func expect_found(tree: router::RouteTree[string], method: string, path: string, expected: string) -> map[string, string]
     let res = tree.lookup(method, path)
     when res
     found: matched then
@@ -104,7 +104,7 @@ func ~expect_found(tree: router::RouteTree[string], method: string, path: string
     end
 end
 
-func ~expect_not_found(tree: router::RouteTree[string], method: string, path: string) -> void
+func expect_not_found(tree: router::RouteTree[string], method: string, path: string) -> void
     let res = tree.lookup(method, path)
     when res
     found: matched then
@@ -119,7 +119,7 @@ func ~expect_not_found(tree: router::RouteTree[string], method: string, path: st
     end
 end
 
-func ~expect_method_not_allowed(tree: router::RouteTree[string], method: string, path: string, expected_count: int) -> []string
+func expect_method_not_allowed(tree: router::RouteTree[string], method: string, path: string, expected_count: int) -> []string
     let res = tree.lookup(method, path)
     when res
     found: matched then

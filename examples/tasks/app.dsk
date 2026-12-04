@@ -5,7 +5,7 @@ import "@/examples/tasks/types"
 import "@/examples/tasks/auth"
 import "@/examples/tasks/routes"
 
-func build_app() -> nox::App[types::AppState, types::AppError]
+pub func build_app() -> nox::App[types::AppState, types::AppError]
     let state = types::AppState(service_name = "tasks-api")
     let mut app = nox::App.init(state, on_error = map_error)
 
@@ -19,12 +19,12 @@ func build_app() -> nox::App[types::AppState, types::AppError]
     return app
 end
 
-struct ~HealthReply
+struct HealthReply
     service: string
     status: string
 end
 
-func ~map_error(mut ctx: context::Context, err: types::AppError) -> http::Response
+func map_error(mut ctx: context::Context, err: types::AppError) -> http::Response
     when err
         types::AuthError.unauthorized then
             return http::text("unauthorized", status = 401)

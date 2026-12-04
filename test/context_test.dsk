@@ -3,7 +3,7 @@ import "std/http"
 import "std/io"
 import "@/src/context"
 
-func run() -> void
+pub func run() -> void
     test_params()
     test_query_lazy_parsing()
     test_json_body_and_response()
@@ -11,12 +11,12 @@ func run() -> void
     io::println("context_test: ok")
 end
 
-struct ~CreateUser
+struct CreateUser
     name: string
     age: int
 end
 
-func ~test_params() -> void
+func test_params() -> void
     let req = http::test_request("/users/42")
     let mut ctx = context::Context.init(req)
     ctx.set_params({"id": "42", "slug": "hello"})
@@ -31,7 +31,7 @@ func ~test_params() -> void
     assert(is_param_error(ctx, "slug", context::ParamError.invalid_int), "expected invalid_int error")
 end
 
-func ~test_query_lazy_parsing() -> void
+func test_query_lazy_parsing() -> void
     let req = http::test_request("/search?q=hello+world&tag=a&tag=b&page=3&bad=xyz")
     let mut ctx = context::Context.init(req)
 
@@ -54,7 +54,7 @@ func ~test_query_lazy_parsing() -> void
     assert(is_query_int_error(ctx, "bad", context::ParamError.invalid_int), "expected invalid_int for bad query_int")
 end
 
-func ~test_json_body_and_response() -> void
+func test_json_body_and_response() -> void
     let req = http::test_request(
         "/users",
         method = "POST",
@@ -78,7 +78,7 @@ func ~test_json_body_and_response() -> void
     assert(body == "{\"name\":\"Ada\",\"age\":30}", "expected encoded json body, got '${body}'")
 end
 
-func ~test_metadata_values() -> void
+func test_metadata_values() -> void
     let req = http::test_request("/")
     let mut ctx = context::Context.init(req)
     assert(ctx.get("request_id") == null, "expected null initially")
@@ -86,21 +86,21 @@ func ~test_metadata_values() -> void
     assert((ctx.get("request_id") orelse "") == "req-123", "expected req-123")
 end
 
-func ~is_param_error(ctx: context::Context, name: string, expected: context::ParamError) -> bool
+func is_param_error(ctx: context::Context, name: string, expected: context::ParamError) -> bool
     let _ = ctx.param_int(name) catch err then
         return err == expected
     end
     return false
 end
 
-func ~is_query_int_error(mut ctx: context::Context, name: string, expected: context::ParamError) -> bool
+func is_query_int_error(mut ctx: context::Context, name: string, expected: context::ParamError) -> bool
     let _ = ctx.query_int(name) catch err then
         return err == expected
     end
     return false
 end
 
-func ~is_invalid_json_error(ctx: context::Context) -> bool
+func is_invalid_json_error(ctx: context::Context) -> bool
     let _ = ctx.json_body[CreateUser]() catch err then
         return err == context::BodyError.invalid_json
     end

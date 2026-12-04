@@ -2,16 +2,16 @@ import "std/array"
 import "std/map"
 import "std/string"
 
-struct RouteTree[H]
+pub struct RouteTree[H]
     ~nodes: []RouteNode[H]
 
-    func init() -> RouteTree[H]
+    pub func init() -> RouteTree[H]
         let mut nodes: []RouteNode[H] = []
         array::append(nodes, new_node[H]())
         return RouteTree[H](nodes = nodes)
     end
 
-    func insert(mut self: RouteTree[H], method: string, path: string, handler: H) -> void
+    pub func insert(mut self: RouteTree[H], method: string, path: string, handler: H) -> void
         let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
         assert(is_valid_path, "nox: route path must start with '/', got '${path}'")
 
@@ -55,7 +55,7 @@ struct RouteTree[H]
         self.nodes[node_idx].handlers[method] = handler
     end
 
-    func lookup(self: RouteTree[H], method: string, path: string) -> MatchResult[H]
+    pub func lookup(self: RouteTree[H], method: string, path: string) -> MatchResult[H]
         let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
         if !is_valid_path then
             return MatchResult[H](not_found)
@@ -78,7 +78,7 @@ struct RouteTree[H]
         return MatchResult[H](not_found)
     end
 
-    func ~ensure_param_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
+    func ensure_param_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
         let existing_idx = self.nodes[node_idx].param_child
         if existing_idx == -1 then
             let child_idx = array::len(self.nodes)
@@ -93,7 +93,7 @@ struct RouteTree[H]
         return existing_idx
     end
 
-    func ~ensure_wildcard_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
+    func ensure_wildcard_child(mut self: RouteTree[H], node_idx: int, name: string, path: string) -> int
         let existing_idx = self.nodes[node_idx].wildcard_child
         if existing_idx == -1 then
             let child_idx = array::len(self.nodes)
@@ -108,7 +108,7 @@ struct RouteTree[H]
         return existing_idx
     end
 
-    func ~ensure_static_child(mut self: RouteTree[H], node_idx: int, segment: string) -> int
+    func ensure_static_child(mut self: RouteTree[H], node_idx: int, segment: string) -> int
         let existing = self.nodes[node_idx].static_children[segment]
         if existing != null then
             return existing orelse 0
@@ -120,7 +120,7 @@ struct RouteTree[H]
         return child_idx
     end
 
-    func ~search(
+    func search(
         self: RouteTree[H],
         node_idx: int,
         segments: []string,
@@ -176,18 +176,18 @@ struct RouteTree[H]
     end
 end
 
-union MatchResult[H]
+pub union MatchResult[H]
     found: MatchFound[H]
     method_not_allowed: []string
     not_found
 end
 
-struct MatchFound[H]
+pub struct MatchFound[H]
     handler: H
     params: map[string, string]
 end
 
-struct ~RouteNode[H]
+struct RouteNode[H]
     static_children: map[string, int]
     param_child: int
     param_name: string
@@ -196,7 +196,7 @@ struct ~RouteNode[H]
     handlers: map[string, H]
 end
 
-func ~new_node[H]() -> RouteNode[H]
+func new_node[H]() -> RouteNode[H]
     return RouteNode[H](
         static_children = {},
         param_child = -1,
@@ -207,12 +207,12 @@ func ~new_node[H]() -> RouteNode[H]
     )
 end
 
-func ~split_path(path: string) -> []string
+func split_path(path: string) -> []string
     let trimmed = string::slice(path, 1, string::len(path)) catch ""
     return string::split(trimmed, "/")
 end
 
-func ~order_methods(methods: []string) -> []string
+func order_methods(methods: []string) -> []string
     let canonical = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
     let mut ordered: []string = []
 
@@ -239,7 +239,7 @@ func ~order_methods(methods: []string) -> []string
     return ordered
 end
 
-func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> void
+func collect_methods[H](handlers: map[string, H], mut allowed: []string) -> void
     let methods = map::keys(handlers)
     let mut i = 0
     let count = array::len(methods)
@@ -252,7 +252,7 @@ func ~collect_methods[H](handlers: map[string, H], mut allowed: []string) -> voi
     end
 end
 
-func ~join_remaining(segments: []string, start: int) -> string
+func join_remaining(segments: []string, start: int) -> string
     let mut rest: []string = []
     let mut i = start
     let seg_count = array::len(segments)

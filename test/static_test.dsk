@@ -5,7 +5,7 @@ import "std/string"
 import "@/src/context"
 import "@/src/nox"
 
-func run() -> void
+pub func run() -> void
     let dir = "/tmp/nox_static_test_fixtures"
     setup_fixtures(dir)
 
@@ -16,7 +16,7 @@ func run() -> void
     io::println("static_test: ok")
 end
 
-func ~setup_fixtures(dir: string) -> void
+func setup_fixtures(dir: string) -> void
     fs::make_dir("${dir}/sub", recursive = true) catch err then
         assert(false, "failed to create fixture dirs")
         return
@@ -39,7 +39,7 @@ func ~setup_fixtures(dir: string) -> void
     end
 end
 
-func ~test_prefixed_static_over_http(dir: string) -> void
+func test_prefixed_static_over_http(dir: string) -> void
     let app = nox::App.init(void, on_not_found = func(mut ctx: context::Context) -> http::Response
         return http::text("missing:${ctx.req.path}", status = 404)
     end)
@@ -113,7 +113,7 @@ func ~test_prefixed_static_over_http(dir: string) -> void
     server.close()
 end
 
-func ~test_root_static_and_no_index(dir: string) -> void
+func test_root_static_and_no_index(dir: string) -> void
     let root_app = nox::App.init(void)
     root_app.static("/", dir)
 
@@ -155,7 +155,7 @@ func ~test_root_static_and_no_index(dir: string) -> void
     assert(file_res.status == 200, "expected 200 for file when index is disabled")
 end
 
-func ~cleanup_fixtures(dir: string) -> void
+func cleanup_fixtures(dir: string) -> void
     fs::delete(dir, recursive = true) catch err then
         return
     end
