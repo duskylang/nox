@@ -3,17 +3,6 @@ import "std/io"
 import "@/src/context"
 import "@/src/nox"
 
-error ~ApiError = context::BodyError | context::ParamError
-
-struct ~UserReply
-    id: int
-    role: string
-end
-
-struct ~EchoInput
-    text: string
-end
-
 func run() -> void
     let mut app = nox::App.init(void, on_error = map_error)
     app.intercept(func(mut ctx: context::Context, next: func(mut context::Context) -> http::Response) -> http::Response
@@ -85,6 +74,17 @@ func run() -> void
     server.close()
     io::println("integration_test: ok")
 end
+
+struct ~UserReply
+    id: int
+    role: string
+end
+
+struct ~EchoInput
+    text: string
+end
+
+error ~ApiError = context::BodyError | context::ParamError
 
 func ~map_error(mut ctx: context::Context, err: ApiError) -> http::Response
     return http::text("bad request", status = 400)

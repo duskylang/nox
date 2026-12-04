@@ -6,12 +6,6 @@ import "@/src/context"
 import "@/src/middleware"
 import "@/src/router"
 
-struct ~RouteEntry[S, E: error]
-    method: string
-    path: string
-    handler: func(mut context::Context, S) -> E!http::Response
-end
-
 struct App[S, E: error]
     ~tree: router::RouteTree[func(mut context::Context) -> E!http::Response]
     ~register: func(string, string, func(mut context::Context) -> E!http::Response) -> void
@@ -601,6 +595,12 @@ func cors(
     options: middleware::CorsOptions = middleware::CorsOptions.defaults()
 ) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
     return middleware::cors(options = options)
+end
+
+struct ~RouteEntry[S, E: error]
+    method: string
+    path: string
+    handler: func(mut context::Context, S) -> E!http::Response
 end
 
 func ~join_paths(prefix: string, path: string) -> string

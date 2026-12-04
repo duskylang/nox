@@ -2,26 +2,6 @@ import "std/array"
 import "std/map"
 import "std/string"
 
-struct MatchFound[H]
-    handler: H
-    params: map[string, string]
-end
-
-union MatchResult[H]
-    found: MatchFound[H]
-    method_not_allowed: []string
-    not_found
-end
-
-struct ~RouteNode[H]
-    static_children: map[string, int]
-    param_child: int
-    param_name: string
-    wildcard_child: int
-    wildcard_name: string
-    handlers: map[string, H]
-end
-
 struct RouteTree[H]
     ~nodes: []RouteNode[H]
 
@@ -194,6 +174,26 @@ struct RouteTree[H]
 
         return null
     end
+end
+
+union MatchResult[H]
+    found: MatchFound[H]
+    method_not_allowed: []string
+    not_found
+end
+
+struct MatchFound[H]
+    handler: H
+    params: map[string, string]
+end
+
+struct ~RouteNode[H]
+    static_children: map[string, int]
+    param_child: int
+    param_name: string
+    wildcard_child: int
+    wildcard_name: string
+    handlers: map[string, H]
 end
 
 func ~new_node[H]() -> RouteNode[H]

@@ -6,16 +6,6 @@ import "std/url"
 import "@/src/cookie"
 import "@/src/form"
 
-error BodyError
-    read_failed
-    invalid_json
-end
-
-error ParamError
-    missing_param
-    invalid_int
-end
-
 struct Context
     req: http::Request
     ~params: map[string, string]
@@ -142,6 +132,16 @@ struct Context
         self.cookie_cache = parsed
         return parsed
     end
+end
+
+error ParamError
+    missing_param
+    invalid_int
+end
+
+error BodyError
+    read_failed
+    invalid_json
 end
 
 func json[T](value: T, status: int = 200) -> http::Response

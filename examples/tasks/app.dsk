@@ -5,11 +5,6 @@ import "@/examples/tasks/types"
 import "@/examples/tasks/auth"
 import "@/examples/tasks/routes"
 
-struct ~HealthReply
-    service: string
-    status: string
-end
-
 func build_app() -> nox::App[types::AppState, types::AppError]
     let state = types::AppState(service_name = "tasks-api")
     let mut app = nox::App.init(state, on_error = map_error)
@@ -22,6 +17,11 @@ func build_app() -> nox::App[types::AppState, types::AppError]
     app.group("/api").with(auth::require_user).route("/tasks", routes::tasks_router())
 
     return app
+end
+
+struct ~HealthReply
+    service: string
+    status: string
 end
 
 func ~map_error(mut ctx: context::Context, err: types::AppError) -> http::Response

@@ -3,14 +3,14 @@ import "std/io"
 import "@/src/nox"
 import "@/src/sse"
 
-struct ~Tick
-    seq: int
-end
-
 func run() -> void
     test_event_formatting()
     test_sse_stream_over_http()
     io::println("sse_test: ok")
+end
+
+struct ~Tick
+    seq: int
 end
 
 func ~test_event_formatting() -> void

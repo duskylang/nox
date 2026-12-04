@@ -3,17 +3,17 @@ import "std/http"
 import "std/io"
 import "@/src/context"
 
-struct ~CreateUser
-    name: string
-    age: int
-end
-
 func run() -> void
     test_params()
     test_query_lazy_parsing()
     test_json_body_and_response()
     test_metadata_values()
     io::println("context_test: ok")
+end
+
+struct ~CreateUser
+    name: string
+    age: int
 end
 
 func ~test_params() -> void

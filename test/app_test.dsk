@@ -3,34 +3,6 @@ import "std/io"
 import "@/src/context"
 import "@/src/nox"
 
-error ~AuthError
-    unauthorized
-end
-
-error ~DbError
-    not_found
-end
-
-error ~AppError = AuthError | DbError | context::BodyError | context::ParamError
-
-struct ~AppState
-    app_name: string
-end
-
-struct ~AuthedCtx
-    app: AppState
-    user: string
-end
-
-struct ~OrderCtx
-    authed: AuthedCtx
-    order_id: int
-end
-
-struct ~PingPayload
-    message: string
-end
-
 func run() -> void
     test_empty_app_and_methods()
     test_404_and_405_and_custom_not_found()
@@ -39,6 +11,34 @@ func run() -> void
     test_standalone_router_mounting()
     test_auto_head_fallback()
     io::println("app_test: ok")
+end
+
+struct ~AppState
+    app_name: string
+end
+
+error ~AppError = AuthError | DbError | context::BodyError | context::ParamError
+
+error ~AuthError
+    unauthorized
+end
+
+error ~DbError
+    not_found
+end
+
+struct ~AuthedCtx
+    app: AppState
+    user: string
+end
+
+struct ~PingPayload
+    message: string
+end
+
+struct ~OrderCtx
+    authed: AuthedCtx
+    order_id: int
 end
 
 func ~test_empty_app_and_methods() -> void

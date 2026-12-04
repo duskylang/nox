@@ -7,26 +7,6 @@ import "std/string"
 import "std/time"
 import "@/src/context"
 
-struct CorsOptions
-    allow_origins: []string
-    allow_methods: []string
-    allow_headers: []string
-    expose_headers: []string
-    allow_credentials: bool
-    max_age: int
-
-    func defaults() -> CorsOptions
-        return CorsOptions(
-            allow_origins = ["*"],
-            allow_methods = ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
-            allow_headers = [],
-            expose_headers = [],
-            allow_credentials = false,
-            max_age = 0
-        )
-    end
-end
-
 func request_id(
     header: string = "X-Request-Id",
     context_key: string = "request_id",
@@ -99,6 +79,26 @@ func cors(
             res.headers.set("Access-Control-Expose-Headers", string::join(options.expose_headers, ", "))
         end
         return res
+    end
+end
+
+struct CorsOptions
+    allow_origins: []string
+    allow_methods: []string
+    allow_headers: []string
+    expose_headers: []string
+    allow_credentials: bool
+    max_age: int
+
+    func defaults() -> CorsOptions
+        return CorsOptions(
+            allow_origins = ["*"],
+            allow_methods = ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+            allow_headers = [],
+            expose_headers = [],
+            allow_credentials = false,
+            max_age = 0
+        )
     end
 end
 

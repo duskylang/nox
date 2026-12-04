@@ -2,48 +2,6 @@ import "std/array"
 import "std/string"
 import "std/url"
 
-error FormError
-    read_failed
-    missing_boundary
-    invalid_multipart
-end
-
-struct UploadedFile
-    name: string
-    filename: string
-    content_type: string
-    content: string
-end
-
-struct MultipartForm
-    fields: map[string, []string]
-    files: map[string, []UploadedFile]
-
-    func field(self: MultipartForm, name: string) -> ?string
-        let values = self.fields[name] orelse return null
-        if array::len(values) == 0 then
-            return null
-        end
-        return values[0]
-    end
-
-    func field_all(self: MultipartForm, name: string) -> []string
-        return self.fields[name] orelse []
-    end
-
-    func file(self: MultipartForm, name: string) -> ?UploadedFile
-        let items = self.files[name] orelse return null
-        if array::len(items) == 0 then
-            return null
-        end
-        return items[0]
-    end
-
-    func file_all(self: MultipartForm, name: string) -> []UploadedFile
-        return self.files[name] orelse []
-    end
-end
-
 func parse_urlencoded(body: string) -> map[string, []string]
     if string::len(body) == 0 then
         return {}
@@ -81,6 +39,48 @@ func parse_multipart(content_type: string, body: string) -> FormError!MultipartF
     end
 
     return MultipartForm(fields = fields, files = files)
+end
+
+error FormError
+    read_failed
+    missing_boundary
+    invalid_multipart
+end
+
+struct MultipartForm
+    fields: map[string, []string]
+    files: map[string, []UploadedFile]
+
+    func field(self: MultipartForm, name: string) -> ?string
+        let values = self.fields[name] orelse return null
+        if array::len(values) == 0 then
+            return null
+        end
+        return values[0]
+    end
+
+    func field_all(self: MultipartForm, name: string) -> []string
+        return self.fields[name] orelse []
+    end
+
+    func file(self: MultipartForm, name: string) -> ?UploadedFile
+        let items = self.files[name] orelse return null
+        if array::len(items) == 0 then
+            return null
+        end
+        return items[0]
+    end
+
+    func file_all(self: MultipartForm, name: string) -> []UploadedFile
+        return self.files[name] orelse []
+    end
+end
+
+struct UploadedFile
+    name: string
+    filename: string
+    content_type: string
+    content: string
 end
 
 func ~extract_boundary(content_type: string) -> ?string

@@ -4,6 +4,57 @@ import "std/io"
 import "std/json"
 import "std/string"
 
+func stream(
+    handler: func(mut Writer) -> io::IoError!void,
+    status: int = 200
+) -> http::Response
+    let mut res = http::stream(
+        func(mut body: http::BodyWriter) -> io::IoError!void
+            let mut writer = Writer(body = body)
+            try handler(writer)
+        end,
+        content_type = "text/event-stream; charset=utf-8",
+        status = status
+    )
+    res.headers.set("Cache-Control", "no-cache")
+    res.headers.set("X-Accel-Buffering", "no")
+    return res
+end
+
+struct Writer
+    ~body: http::BodyWriter
+
+    func send(
+        mut self: Writer,
+        data: string,
+        event: string = "",
+        id: string = "",
+        retry: int = 0
+    ) -> io::IoError!void
+        let ev = Event.init(data = data, event = event, id = id, retry = retry)
+        try self.send_event(ev)
+    end
+
+    func send_event(mut self: Writer, ev: Event) -> io::IoError!void
+        try self.body.write(ev.format())
+    end
+
+    func send_json[T](
+        mut self: Writer,
+        value: T,
+        event: string = "",
+        id: string = "",
+        retry: int = 0
+    ) -> io::IoError!void
+        let encoded = json::encode(value) catch return
+        try self.send(encoded, event = event, id = id, retry = retry)
+    end
+
+    func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
+        try self.body.write(": ${text}\n\n")
+    end
+end
+
 struct Event
     data: string
     event: string
@@ -50,57 +101,6 @@ struct Event
 
         return "${string::join(lines, "\n")}\n\n"
     end
-end
-
-struct Writer
-    ~body: http::BodyWriter
-
-    func send(
-        mut self: Writer,
-        data: string,
-        event: string = "",
-        id: string = "",
-        retry: int = 0
-    ) -> io::IoError!void
-        let ev = Event.init(data = data, event = event, id = id, retry = retry)
-        try self.send_event(ev)
-    end
-
-    func send_event(mut self: Writer, ev: Event) -> io::IoError!void
-        try self.body.write(ev.format())
-    end
-
-    func send_json[T](
-        mut self: Writer,
-        value: T,
-        event: string = "",
-        id: string = "",
-        retry: int = 0
-    ) -> io::IoError!void
-        let encoded = json::encode(value) catch return
-        try self.send(encoded, event = event, id = id, retry = retry)
-    end
-
-    func comment(mut self: Writer, text: string = "keep-alive") -> io::IoError!void
-        try self.body.write(": ${text}\n\n")
-    end
-end
-
-func stream(
-    handler: func(mut Writer) -> io::IoError!void,
-    status: int = 200
-) -> http::Response
-    let mut res = http::stream(
-        func(mut body: http::BodyWriter) -> io::IoError!void
-            let mut writer = Writer(body = body)
-            try handler(writer)
-        end,
-        content_type = "text/event-stream; charset=utf-8",
-        status = status
-    )
-    res.headers.set("Cache-Control", "no-cache")
-    res.headers.set("X-Accel-Buffering", "no")
-    return res
 end
 
 func ~strip_trailing_cr(line: string) -> string
