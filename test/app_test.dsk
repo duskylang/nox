@@ -1,5 +1,6 @@
 import "std/http"
 import "std/io"
+import "std/string"
 import "@/src/context"
 import "@/src/nox"
 
@@ -10,6 +11,7 @@ pub func run() -> void
     test_with_transforms_and_error_handling()
     test_standalone_router_mounting()
     test_auto_head_fallback()
+    test_json_response()
     io::println("app_test: ok")
 end
 
@@ -283,6 +285,15 @@ func test_auto_head_fallback() -> void
     end)
     let no_head = disabled.dispatch(http::test_request("/only-get", method = "HEAD"))
     assert(no_head.status == 405, "expected 405 when auto_head is false")
+end
+
+func test_json_response() -> void
+    let res = nox::json(PingPayload(message = "hi"), status = 201)
+    assert(res.status == 201, "expected status 201")
+    let content_type = res.headers.get("Content-Type") orelse ""
+    assert(string::starts_with(content_type, "application/json"), "expected json content type, got '${content_type}'")
+    let body = res.text() catch ""
+    assert(body == "{\"message\":\"hi\"}", "expected encoded json body, got '${body}'")
 end
 
 func handle_health(mut ctx: context::Context, state: AppState) -> none!http::Response

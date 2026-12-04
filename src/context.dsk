@@ -143,8 +143,3 @@ pub error BodyError
     read_failed
     invalid_json
 end
-
-pub func json[T](value: T, status: int = 200) -> http::Response
-    let encoded = json::encode(value) catch return http::status(500)
-    return http::json_text(encoded, status = status)
-end

@@ -16,7 +16,7 @@ end
 
 func test_request_id() -> void
     let mut app = nox::App.init(void)
-    app.intercept(nox::request_id())
+    app.intercept(middleware::request_id())
     app.get("/id", func(mut ctx, state)
         return http::text(ctx.get("request_id") orelse "")
     end)
@@ -33,7 +33,7 @@ func test_request_id() -> void
     assert((reused.text() catch "") == "incoming-42", "expected ctx to receive incoming request id")
 
     let mut custom = nox::App.init(void)
-    custom.intercept(nox::request_id(
+    custom.intercept(middleware::request_id(
         header = "X-Trace-Id",
         context_key = "trace_id",
         generator = func() -> string
@@ -56,10 +56,10 @@ func test_logger() -> void
     end
 
     let mut app = nox::App.init(void)
-    app.intercept(nox::request_id(generator = func() -> string
+    app.intercept(middleware::request_id(generator = func() -> string
         return "req-7"
     end))
-    app.intercept(nox::logger(sink = sink))
+    app.intercept(middleware::logger(sink = sink))
     app.get("/ping", func(mut ctx, state)
         return http::text("pong")
     end)
@@ -77,7 +77,7 @@ end
 
 func test_cors_defaults_and_preflight() -> void
     let mut app = nox::App.init(void)
-    app.intercept(nox::cors())
+    app.intercept(middleware::cors())
     app.get("/data", func(mut ctx, state)
         return http::text("ok")
     end)
@@ -116,7 +116,7 @@ func test_cors_restricted_origins_and_credentials() -> void
     )
 
     let mut app = nox::App.init(void)
-    app.intercept(nox::cors(options = opts))
+    app.intercept(middleware::cors(options = opts))
     app.get("/secret", func(mut ctx, state)
         return http::text("top-secret")
     end)

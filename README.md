@@ -11,7 +11,7 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
   - `.use(...)` runs inside the router with full access to `S` and `try`.
 - **Segment-tree router**: `static` > `:param` > `*wildcard` precedence with backtracking, strict trailing slashes, `404` vs `405` with canonical `Allow` headers, automatic `HEAD` fallback for `GET` routes, and fail-fast conflict detection on registration.
 - **Pull-based `Context`**: Path params (`param`, `param_int`), lazy query parsing (`query`, `query_all`, `query_int`), JSON bodies (`json_body[T]`), URL-encoded and `multipart/form-data` parsing (`form`, `form_value`, `multipart`), lazy cookies (`cookie`, `cookies`), and cross-cutting string metadata (`set`, `get`).
-- **Built-in utilities**: `nox::request_id`, `nox::logger`, `nox::cors`, `app.static(...)`, RFC 6265 cookies (`src/cookie.dsk`), and Server-Sent Events (`src/sse.dsk`).
+- **Built-in utilities**: `middleware::request_id`, `middleware::logger`, `middleware::cors`, `app.static(...)`, RFC 6265 cookies (`src/cookie.dsk`), and Server-Sent Events (`src/sse.dsk`).
 - **Native `std/http` handler builder**: `App` compiles down to `app.handler() -> func(http::Request) -> none!http::Response`, plugging straight into `http::listen(...)` + `server.serve(...)` so TLS, compression, timeouts, connection limits, and graceful shutdown come straight from `std/http`.
 - **First-class testing**: Dispatch requests in memory with `app.dispatch(http::test_request(...))` or run loopback tests with `http::listen("127.0.0.1", 0)` and `server.serve(app.handler())`.
 
@@ -20,12 +20,13 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
 ```nim
 import "std/http"
 import "@/src/context"
+import "@/src/middleware"
 import "@/src/nox"
 
 func main() -> http::HttpError!void
     let mut app = nox::App.init(void)
-    app.intercept(nox::request_id())
-    app.intercept(nox::logger())
+    app.intercept(middleware::request_id())
+    app.intercept(middleware::logger())
 
     app.get("/hello/:name", func(mut ctx, _)
         let name = ctx.param("name") orelse "world"
@@ -122,15 +123,15 @@ import "@/src/middleware"
 import "@/src/nox"
 
 let mut app = nox::App.init(void)
-app.intercept(nox::request_id())
-app.intercept(nox::logger())
-app.intercept(nox::cors(options = middleware::CorsOptions.defaults()))
+app.intercept(middleware::request_id())
+app.intercept(middleware::logger())
+app.intercept(middleware::cors(options = middleware::CorsOptions.defaults()))
 app.static("/assets", "./public")
 ```
 
-- `nox::request_id(header = "X-Request-Id", context_key = "request_id", generator = null)`
-- `nox::logger(sink = null, request_id_key = "request_id")`
-- `nox::cors(options = middleware::CorsOptions.defaults())`
+- `middleware::request_id(header = "X-Request-Id", context_key = "request_id", generator = null)`
+- `middleware::logger(sink = null, request_id_key = "request_id")`
+- `middleware::cors(options = middleware::CorsOptions.defaults())`
 - `app.static(prefix, dir, index = "index.html")` — resolves files safely under `dir` via `fs::resolve_under`, serves with `http::file` and `http::content_type_of`, and blocks path traversal and directory listings.
 
 ## Cookies & Server-Sent Events

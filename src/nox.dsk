@@ -1,9 +1,9 @@
 import "std/array"
 import "std/fs"
 import "std/http"
+import "std/json"
 import "std/string"
 import "@/src/context"
-import "@/src/middleware"
 import "@/src/router"
 
 pub struct App[S, E: error]
@@ -573,28 +573,8 @@ pub struct ScopedRouter[RootS, S, E: error]
 end
 
 pub func json[T](value: T, status: int = 200) -> http::Response
-    return context::json[T](value, status = status)
-end
-
-pub func request_id(
-    header: string = "X-Request-Id",
-    context_key: string = "request_id",
-    generator: ?func() -> string = null
-) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
-    return middleware::request_id(header = header, context_key = context_key, generator = generator)
-end
-
-pub func logger(
-    sink: ?func(string) -> void = null,
-    request_id_key: string = "request_id"
-) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
-    return middleware::logger(sink = sink, request_id_key = request_id_key)
-end
-
-pub func cors(
-    options: middleware::CorsOptions = middleware::CorsOptions.defaults()
-) -> func(mut context::Context, func(mut context::Context) -> http::Response) -> http::Response
-    return middleware::cors(options = options)
+    let encoded = json::encode(value) catch return http::status(500)
+    return http::json_text(encoded, status = status)
 end
 
 struct RouteEntry[S, E: error]

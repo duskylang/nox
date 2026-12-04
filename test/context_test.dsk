@@ -71,11 +71,6 @@ func test_json_body_and_response() -> void
     )
     let bad_ctx = context::Context.init(bad_req)
     assert(is_invalid_json_error(bad_ctx), "expected invalid_json error")
-
-    let res = context::json(user, status = 201)
-    assert(res.status == 201, "expected status 201")
-    let body = res.text() catch ""
-    assert(body == "{\"name\":\"Ada\",\"age\":30}", "expected encoded json body, got '${body}'")
 end
 
 func test_metadata_values() -> void
