@@ -1,5 +1,6 @@
 import "@/test/router_test"
 import "@/test/context_test"
+import "@/test/request_errors_test"
 import "@/test/app_test"
 import "@/test/integration_test"
 import "@/test/example_test"
@@ -12,6 +13,7 @@ import "@/test/sse_test"
 func main() -> none!void
     router_test::run()
     context_test::run()
+    request_errors_test::run()
     app_test::run()
     integration_test::run()
     example_test::run()

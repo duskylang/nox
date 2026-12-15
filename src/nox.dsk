@@ -5,6 +5,7 @@ import "std/json"
 import "std/str"
 import "@/src/context"
 import "@/src/router"
+pub import "@/src/request_errors": ParamError, BodyError, FormError
 
 pub struct App[S, E: error]
     ~tree: router::RouteTree[func(mut context::Context) -> E!http::Response]
@@ -197,15 +198,7 @@ pub struct App[S, E: error]
         let matched = self.tree.lookup(ctx.req.method, ctx.req.path)
         when matched do
         found: hit then
-            ctx.set_params(hit.params)
-            return hit.handler(ctx) catch err then
-                let error_handler = self.on_error
-                if error_handler != null then
-                    let mapper = error_handler orelse return http::status(500)
-                    return mapper(ctx, err)
-                end
-                return http::status(500)
-            end
+            return self.dispatch_match(ctx, hit)
         end
         method_not_allowed: methods then
             let should_fallback_head = self.auto_head and ctx.req.method == "HEAD"
@@ -213,16 +206,7 @@ pub struct App[S, E: error]
                 let get_match = self.tree.lookup("GET", ctx.req.path)
                 when get_match do
                 found: hit then
-                    ctx.set_params(hit.params)
-                    let res = hit.handler(ctx) catch err then
-                        let error_handler = self.on_error
-                        if error_handler != null then
-                            let mapper = error_handler orelse return strip_body(http::status(500))
-                            return strip_body(mapper(ctx, err))
-                        end
-                        return strip_body(http::status(500))
-                    end
-                    return strip_body(res)
+                    return strip_body(self.dispatch_match(ctx, hit))
                 end
                 else then
                 end
@@ -248,6 +232,18 @@ pub struct App[S, E: error]
             end
             return http::status(404)
         end
+        end
+    end
+
+    func dispatch_match(
+        self: App[S, E],
+        mut ctx: context::Context,
+        hit: router::MatchFound[func(mut context::Context) -> E!http::Response]
+    ) -> http::Response
+        ctx.set_params(hit.params)
+        return hit.handler(ctx) catch err then
+            let mapper = self.on_error orelse return http::status(500)
+            return mapper(ctx, err)
         end
     end
 end
@@ -575,6 +571,15 @@ end
 pub func json[T](value: T, status: int = 200) -> http::Response
     let encoded = json::encode(value) catch return http::status(500)
     return http::json_text(encoded, status = status)
+end
+
+pub trait HttpError
+    func status(self: @) -> int
+    func message(self: @) -> string
+end
+
+pub func json_error[E: error + HttpError](err: E) -> http::Response
+    return json(@(message = err.message()), status = err.status())
 end
 
 struct RouteEntry[S, E: error]

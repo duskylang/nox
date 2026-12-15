@@ -5,6 +5,7 @@ import "std/str"
 import "std/url"
 import "@/src/cookie"
 import "@/src/form"
+pub import "@/src/request_errors": ParamError, BodyError
 
 pub struct Context
     req: http::Request
@@ -28,8 +29,8 @@ pub struct Context
     end
 
     pub func param_int(self: Context, name: string) -> ParamError!int
-        let raw = self.params[name] orelse return ParamError.missing_param
-        return str::to_int(raw) catch return ParamError.invalid_int
+        let raw = self.params[name] orelse return ParamError.missing_param(name)
+        return str::to_int(raw) catch return ParamError.invalid_int(name)
     end
 
     pub func query(mut self: Context, name: string) -> ?string
@@ -48,17 +49,23 @@ pub struct Context
 
     pub func query_int(mut self: Context, name: string) -> ParamError!?int
         let raw = self.query(name) orelse return null
-        let parsed = str::to_int(raw) catch return ParamError.invalid_int
+        let parsed = str::to_int(raw) catch return ParamError.invalid_int(name)
         return parsed
     end
 
     pub func json_body[T](self: Context) -> BodyError!T
-        let body_text = self.req.text() catch return BodyError.read_failed
-        return json::decode[T](body_text) catch return BodyError.invalid_json
+        let body_text = self.req.text() catch cause then
+            return BodyError.read_failed(cause)
+        end
+        return json::decode[T](body_text) catch cause then
+            return BodyError.invalid_json(cause)
+        end
     end
 
     pub func form(self: Context) -> BodyError!map[string, []string]
-        let body_text = self.req.text() catch return BodyError.read_failed
+        let body_text = self.req.text() catch cause then
+            return BodyError.read_failed(cause)
+        end
         return form::parse_urlencoded(body_text)
     end
 
@@ -73,7 +80,9 @@ pub struct Context
 
     pub func multipart(self: Context) -> form::FormError!form::MultipartForm
         let content_type = self.req.headers.get("Content-Type") orelse ""
-        let body_text = self.req.text() catch return form::FormError.read_failed
+        let body_text = self.req.text() catch cause then
+            return form::FormError.read_failed(cause)
+        end
         return try form::parse_multipart(content_type, body_text)
     end
 
@@ -132,14 +141,4 @@ pub struct Context
         self.cookie_cache = parsed
         return parsed
     end
-end
-
-pub error ParamError
-    missing_param
-    invalid_int
-end
-
-pub error BodyError
-    read_failed
-    invalid_json
 end

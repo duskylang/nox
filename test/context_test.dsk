@@ -27,8 +27,15 @@ func test_params() -> void
     let id = ctx.param_int("id") catch -1
     assert(id == 42, "expected param_int id=42")
 
-    assert(is_param_error(ctx, "missing", context::ParamError.missing_param), "expected missing_param error")
-    assert(is_param_error(ctx, "slug", context::ParamError.invalid_int), "expected invalid_int error")
+    assert(is_param_error(ctx, "missing", context::ParamError.missing_param("missing")), "expected missing_param error")
+    assert(is_param_error(ctx, "slug", context::ParamError.invalid_int("slug")), "expected invalid_int error")
+end
+
+func is_param_error(ctx: context::Context, name: string, expected: context::ParamError) -> bool
+    let _ = ctx.param_int(name) catch err then
+        return err == expected and err.message() == expected.message()
+    end
+    return false
 end
 
 func test_query_lazy_parsing() -> void
@@ -51,7 +58,14 @@ func test_query_lazy_parsing() -> void
     let absent_page = ctx.query_int("offset") catch -1
     assert(absent_page == null, "expected null for absent query_int")
 
-    assert(is_query_int_error(ctx, "bad", context::ParamError.invalid_int), "expected invalid_int for bad query_int")
+    assert(is_query_int_error(ctx, "bad", context::ParamError.invalid_int("bad")), "expected invalid_int for bad query_int")
+end
+
+func is_query_int_error(mut ctx: context::Context, name: string, expected: context::ParamError) -> bool
+    let _ = ctx.query_int(name) catch err then
+        return err == expected and err.message() == expected.message()
+    end
+    return false
 end
 
 func test_json_body_and_response() -> void
@@ -73,31 +87,17 @@ func test_json_body_and_response() -> void
     assert(is_invalid_json_error(bad_ctx), "expected invalid_json error")
 end
 
+func is_invalid_json_error(ctx: context::Context) -> bool
+    let _ = ctx.json_body[CreateUser]() catch err then
+        return err == context::BodyError.invalid_json
+    end
+    return false
+end
+
 func test_metadata_values() -> void
     let req = http::test_request("/")
     let mut ctx = context::Context.init(req)
     assert(ctx.get("request_id") == null, "expected null initially")
     ctx.set("request_id", "req-123")
     assert((ctx.get("request_id") orelse "") == "req-123", "expected req-123")
-end
-
-func is_param_error(ctx: context::Context, name: string, expected: context::ParamError) -> bool
-    let _ = ctx.param_int(name) catch err then
-        return err == expected
-    end
-    return false
-end
-
-func is_query_int_error(mut ctx: context::Context, name: string, expected: context::ParamError) -> bool
-    let _ = ctx.query_int(name) catch err then
-        return err == expected
-    end
-    return false
-end
-
-func is_invalid_json_error(ctx: context::Context) -> bool
-    let _ = ctx.json_body[CreateUser]() catch err then
-        return err == context::BodyError.invalid_json
-    end
-    return false
 end

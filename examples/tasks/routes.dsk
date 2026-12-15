@@ -19,15 +19,16 @@ func list_tasks(mut ctx: context::Context, state: types::AuthedCtx) -> none!http
     return nox::json(items)
 end
 
-func get_task(mut ctx: context::Context, state: types::AuthedCtx) -> types::AppError!http::Response
+func get_task(mut ctx: context::Context, state: types::AuthedCtx) -> (context::ParamError | types::TaskError)!http::Response
     let id = try ctx.param_int("id")
-    if id != 1 and id != 2 then
-        return types::TaskError.not_found
+    let is_unknown_task = id != 1 and id != 2
+    if is_unknown_task then
+        return types::TaskError.not_found(id)
     end
     return nox::json(types::TaskItem(id = id, title = "Task ${id}", owner = state.user))
 end
 
-func create_task(mut ctx: context::Context, state: types::AuthedCtx) -> types::AppError!http::Response
+func create_task(mut ctx: context::Context, state: types::AuthedCtx) -> context::BodyError!http::Response
     let input = try ctx.json_body[types::CreateTaskInput]()
     let created = types::TaskItem(id = 3, title = input.title, owner = state.user)
     return nox::json(created, status = 201)

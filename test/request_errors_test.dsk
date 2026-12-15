@@ -1,0 +1,74 @@
+import "std/http"
+import "std/io"
+import "std/json"
+import "@/src/context"
+import "@/src/nox"
+
+pub func run() -> void
+    let app = nox::App.init(void, on_error = map_request_error)
+    app.post("/json", read_json)
+    app.post("/form", read_form)
+    app.post("/upload", read_upload)
+
+    let invalid = app.dispatch(http::test_request(
+        "/json",
+        method = "POST",
+        body = http::Body(text = "{\"title\":3}")
+    ))
+    assert(invalid.status == 400, "expected invalid JSON type")
+    assert((invalid.text() catch "") == "{\"message\":\"invalid JSON\"}", "expected no diagnostic in response")
+
+    for ["/json", "/form", "/upload"]: path do
+        let oversized = app.dispatch(http::test_request(
+            path,
+            method = "POST",
+            body = http::Body(text = "abc"),
+            max_body = 2
+        ))
+        assert(oversized.status == 413, "expected body limit for ${path}")
+        assert((oversized.text() catch "") == "{\"message\":\"request body too large\"}", "expected size error")
+    end
+
+    let missing = app.dispatch(http::test_request("/upload", method = "POST"))
+    assert(missing.status == 400, "expected missing boundary")
+    assert((missing.text() catch "") == "{\"message\":\"missing multipart boundary\"}", "expected boundary error")
+    io::println("request_errors_test: ok")
+end
+
+error RequestError = nox::BodyError | nox::FormError
+
+struct Input
+    title: string
+end
+
+func map_request_error(mut ctx: context::Context, err: RequestError) -> http::Response
+    when err do
+        nox::BodyError.invalid_json: cause then
+            assert(cause == json::JsonError.TypeMismatch, "expected type mismatch")
+            let diag = cause.diagnostic() orelse return http::status(500)
+            assert(diag.path == "title", "expected JSON path")
+            assert(diag.line == 1 and diag.column == 10, "expected JSON location")
+        end
+        nox::BodyError.read_failed, nox::FormError.read_failed: cause then
+            assert(cause == http::HttpError.BodyTooLarge, "expected original read error")
+        end
+        nox::FormError then
+        end
+    end
+    return nox::json_error(err)
+end
+
+func read_json(mut ctx: context::Context, state: void) -> nox::BodyError!http::Response
+    let input = try ctx.json_body[Input]()
+    return http::text(input.title)
+end
+
+func read_form(mut ctx: context::Context, state: void) -> nox::BodyError!http::Response
+    let _ = try ctx.form()
+    return http::status(200)
+end
+
+func read_upload(mut ctx: context::Context, state: void) -> nox::FormError!http::Response
+    let _ = try ctx.multipart()
+    return http::status(200)
+end

@@ -1,6 +1,7 @@
 import "std/array"
 import "std/str"
 import "std/url"
+pub import "@/src/request_errors": FormError
 
 pub func parse_urlencoded(body: string) -> map[string, []string]
     if str::len(body) == 0 then
@@ -39,12 +40,6 @@ pub func parse_multipart(content_type: string, body: string) -> FormError!Multip
     end
 
     return MultipartForm(fields = fields, files = files)
-end
-
-pub error FormError
-    read_failed
-    missing_boundary
-    invalid_multipart
 end
 
 pub struct MultipartForm

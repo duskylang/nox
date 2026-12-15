@@ -22,6 +22,16 @@ pub func run() -> void
 
     let missing = app.dispatch(http::test_request("/api/tasks/99", headers = {"X-User": "ada"}))
     assert(missing.status == 404, "expected 404 for unknown task")
+    assert((missing.text() catch "") == "{\"message\":\"task 99 not found\"}", "expected task id in message")
+
+    let head = app.dispatch(http::test_request("/api/tasks/99", method = "HEAD", headers = {"X-User": "ada"}))
+    assert(head.status == 404, "expected mapped HEAD error status")
+    assert(head.headers.get("Content-Type") == missing.headers.get("Content-Type"), "expected mapped HEAD headers")
+    assert((head.text() catch "unexpected") == "", "expected empty HEAD error body")
+
+    let bad_id = app.dispatch(http::test_request("/api/tasks/secret", headers = {"X-User": "ada"}))
+    assert(bad_id.status == 400, "expected invalid id")
+    assert((bad_id.text() catch "") == "{\"message\":\"expected an integer for id\"}", "expected parameter name only")
 
     let created = app.dispatch(http::test_request(
         "/api/tasks",

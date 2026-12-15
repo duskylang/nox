@@ -17,6 +17,8 @@ A lightweight, statically typed web framework for [Dusky](https://github.com/dus
 
 ## Quickstart
 
+Use Dusky 0.19.0-devel with support for typed error payloads and merged error methods.
+
 ```nim
 import "std/http"
 import "@/src/context"
@@ -49,9 +51,17 @@ import "@/src/nox"
 
 error AuthError
     unauthorized
+
+    pub func status(self: @) -> int
+        return 401
+    end
+
+    pub func message(self: @) -> string
+        return "unauthorized"
+    end
 end
 
-error AppError = AuthError | context::BodyError | context::ParamError
+error AppError = AuthError | nox::ParamError
 
 struct AppState
     service: string
@@ -93,9 +103,28 @@ func build_app() -> nox::App[AppState, AppError]
 
     return app
 end
+
+func map_error(mut ctx: context::Context, err: AppError) -> http::Response
+    return nox::json_error(err)
+end
 ```
 
 See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
+
+### Request errors
+
+`nox::json_error(err)` sets the HTTP status from `err.status()` and writes `{"message":"..."}` using `err.message()`. These two public methods satisfy the optional `nox::HttpError` trait. Every member of a merged set passed to this helper must provide both methods. Write client-facing messages and keep diagnostics in the application.
+
+| Error variant | Payload | Status |
+| --- | --- | --- |
+| `ParamError.missing_param`, `ParamError.invalid_int` | Parameter name | 400 |
+| `BodyError.invalid_json` | `json::JsonError` | 400 |
+| `BodyError.read_failed`, `FormError.read_failed` | `http::HttpError` | 413 for `BodyTooLarge`, otherwise 400 |
+| `FormError.missing_boundary`, `FormError.invalid_multipart` | None | 400 |
+
+The error sets are available through `nox` and their original `context` or `form` modules. When constructing a variant with a payload, supply its value, for example `nox::ParamError.invalid_int("id")`. In a `when` arm, use `nox::BodyError.invalid_json: cause then` to access `cause.diagnostic()`, which may contain a field path and source location. Matching just the variant still works.
+
+Handlers can declare only the errors they produce. For example, the tasks example uses `(context::ParamError | types::TaskError)!http::Response` for a lookup. The app combines those errors with authentication and body errors. A custom `on_error` can match any error set directly without implementing the trait. Without a mapper, a handler error returns 500.
 
 ## Routing Rules
 

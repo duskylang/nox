@@ -1,0 +1,72 @@
+import "std/http"
+import "std/json"
+
+pub error ParamError
+    missing_param: string
+    invalid_int: string
+
+    pub func status(self: @) -> int
+        return 400
+    end
+
+    pub func message(self: @) -> string
+        when self do
+            @.missing_param: name then return "missing parameter: ${name}" end
+            @.invalid_int: name then return "expected an integer for ${name}" end
+        end
+    end
+end
+
+pub error BodyError
+    read_failed: http::HttpError
+    invalid_json: json::JsonError
+
+    pub func status(self: @) -> int
+        when self do
+            @.read_failed: cause then return read_error_status(cause) end
+            @.invalid_json then return 400 end
+        end
+    end
+
+    pub func message(self: @) -> string
+        when self do
+            @.read_failed: cause then return read_error_message(cause) end
+            @.invalid_json then return "invalid JSON" end
+        end
+    end
+end
+
+pub error FormError
+    read_failed: http::HttpError
+    missing_boundary
+    invalid_multipart
+
+    pub func status(self: @) -> int
+        when self do
+            @.read_failed: cause then return read_error_status(cause) end
+            @.missing_boundary, @.invalid_multipart then return 400 end
+        end
+    end
+
+    pub func message(self: @) -> string
+        when self do
+            @.read_failed: cause then return read_error_message(cause) end
+            @.missing_boundary then return "missing multipart boundary" end
+            @.invalid_multipart then return "invalid multipart body" end
+        end
+    end
+end
+
+func read_error_status(cause: http::HttpError) -> int
+    if cause == http::HttpError.BodyTooLarge then
+        return 413
+    end
+    return 400
+end
+
+func read_error_message(cause: http::HttpError) -> string
+    if cause == http::HttpError.BodyTooLarge then
+        return "request body too large"
+    end
+    return "could not read request body"
+end

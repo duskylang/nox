@@ -25,24 +25,5 @@ struct HealthReply
 end
 
 func map_error(mut ctx: context::Context, err: types::AppError) -> http::Response
-    when err do
-        types::AuthError.unauthorized then
-            return http::text("unauthorized", status = 401)
-        end
-        types::TaskError.not_found then
-            return http::text("task not found", status = 404)
-        end
-        context::ParamError.missing_param then
-            return http::text("missing param", status = 400)
-        end
-        context::ParamError.invalid_int then
-            return http::text("invalid integer", status = 400)
-        end
-        context::BodyError.read_failed then
-            return http::text("could not read body", status = 400)
-        end
-        context::BodyError.invalid_json then
-            return http::text("invalid json", status = 400)
-        end
-    end
+    return nox::json_error(err)
 end

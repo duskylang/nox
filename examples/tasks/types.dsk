@@ -2,10 +2,28 @@ import "@/src/context"
 
 pub error AuthError
     unauthorized
+
+    pub func status(self: @) -> int
+        return 401
+    end
+
+    pub func message(self: @) -> string
+        return "unauthorized"
+    end
 end
 
 pub error TaskError
-    not_found
+    not_found: int
+
+    pub func status(self: @) -> int
+        return 404
+    end
+
+    pub func message(self: @) -> string
+        when self do
+            @.not_found: id then return "task ${id} not found" end
+        end
+    end
 end
 
 pub error AppError = AuthError | TaskError | context::BodyError | context::ParamError
