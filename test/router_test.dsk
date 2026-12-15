@@ -1,6 +1,6 @@
 import "std/io"
 import "std/array"
-import "std/string"
+import "std/str"
 import "@/src/router"
 
 pub func run() -> void
@@ -88,13 +88,13 @@ end
 
 func expect_found(tree: router::RouteTree[string], method: string, path: string, expected: string) -> map[string, string]
     let res = tree.lookup(method, path)
-    when res
+    when res do
     found: matched then
         assert(matched.handler == expected, "expected '${expected}' for ${method} ${path}, got '${matched.handler}'")
         return matched.params
     end
     method_not_allowed: methods then
-        assert(false, "expected found for ${method} ${path}, got 405 (${string::join(methods, ", ")})")
+        assert(false, "expected found for ${method} ${path}, got 405 (${str::join(methods, ", ")})")
         return {}
     end
     not_found then
@@ -106,12 +106,12 @@ end
 
 func expect_not_found(tree: router::RouteTree[string], method: string, path: string) -> void
     let res = tree.lookup(method, path)
-    when res
+    when res do
     found: matched then
         assert(false, "expected 404 for ${method} ${path}, got '${matched.handler}'")
     end
     method_not_allowed: methods then
-        assert(false, "expected 404 for ${method} ${path}, got 405 (${string::join(methods, ", ")})")
+        assert(false, "expected 404 for ${method} ${path}, got 405 (${str::join(methods, ", ")})")
     end
     not_found then
         return
@@ -121,7 +121,7 @@ end
 
 func expect_method_not_allowed(tree: router::RouteTree[string], method: string, path: string, expected_count: int) -> []string
     let res = tree.lookup(method, path)
-    when res
+    when res do
     found: matched then
         assert(false, "expected 405 for ${method} ${path}, got '${matched.handler}'")
         return []

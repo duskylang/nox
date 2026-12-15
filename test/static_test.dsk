@@ -1,7 +1,7 @@
 import "std/fs"
 import "std/http"
 import "std/io"
-import "std/string"
+import "std/str"
 import "@/src/context"
 import "@/src/nox"
 
@@ -63,7 +63,7 @@ func test_prefixed_static_over_http(dir: string) -> void
         return
     end
     assert(js_res.status == 200, "expected 200 for /assets/app.js")
-    assert(string::find(js_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected javascript content-type")
+    assert(str::find(js_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected javascript content-type")
     assert((js_res.text() catch "") == "console.log('nox')", "expected app.js contents")
 
     let head_res = http::request("${base}/assets/app.js", method = "HEAD") catch err then
@@ -72,7 +72,7 @@ func test_prefixed_static_over_http(dir: string) -> void
         return
     end
     assert(head_res.status == 200, "expected 200 for HEAD /assets/app.js")
-    assert(string::find(head_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected content-type on HEAD")
+    assert(str::find(head_res.headers.get("Content-Type") orelse "", "javascript") != null, "expected content-type on HEAD")
     assert((head_res.text() catch "") == "", "expected empty body on HEAD")
 
     let idx_no_slash = http::request("${base}/assets", method = "GET") catch err then

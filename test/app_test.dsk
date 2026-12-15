@@ -1,6 +1,6 @@
 import "std/http"
 import "std/io"
-import "std/string"
+import "std/str"
 import "@/src/context"
 import "@/src/nox"
 
@@ -291,7 +291,7 @@ func test_json_response() -> void
     let res = nox::json(PingPayload(message = "hi"), status = 201)
     assert(res.status == 201, "expected status 201")
     let content_type = res.headers.get("Content-Type") orelse ""
-    assert(string::starts_with(content_type, "application/json"), "expected json content type, got '${content_type}'")
+    assert(str::starts_with(content_type, "application/json"), "expected json content type, got '${content_type}'")
     let body = res.text() catch ""
     assert(body == "{\"message\":\"hi\"}", "expected encoded json body, got '${body}'")
 end
@@ -314,7 +314,7 @@ func load_order(mut ctx: context::Context, authed: AuthedCtx) -> AppError!OrderC
 end
 
 func map_app_error(mut ctx: context::Context, err: AppError) -> http::Response
-    when err
+    when err do
     AuthError.unauthorized then
         return http::text("unauthorized", status = 401)
     end

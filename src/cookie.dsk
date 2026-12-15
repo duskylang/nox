@@ -3,7 +3,7 @@ import "std/crypto"
 import "std/encoding"
 import "std/http"
 import "std/map"
-import "std/string"
+import "std/str"
 
 pub struct Cookie
     name: string
@@ -41,11 +41,11 @@ pub struct Cookie
         let mut parts: []string = []
         array::append(parts, "${self.name}=${self.value}")
 
-        if string::len(self.path) > 0 then
+        if str::len(self.path) > 0 then
             array::append(parts, "Path=${self.path}")
         end
 
-        if string::len(self.domain) > 0 then
+        if str::len(self.domain) > 0 then
             array::append(parts, "Domain=${self.domain}")
         end
 
@@ -71,7 +71,7 @@ pub struct Cookie
             array::append(parts, "SameSite=${same_site_label(site)}")
         end
 
-        return string::join(parts, "; ")
+        return str::join(parts, "; ")
     end
 end
 
@@ -127,9 +127,9 @@ pub func verify(signed: string, secret: string) -> ?string
         return null
     end
 
-    let value = string::slice(signed, 0, dot_pos) catch return null
-    let provided = string::slice(signed, dot_pos + 1, string::len(signed)) catch return null
-    if string::len(provided) == 0 then
+    let value = str::slice(signed, 0, dot_pos) catch return null
+    let provided = str::slice(signed, dot_pos + 1, str::len(signed)) catch return null
+    if str::len(provided) == 0 then
         return null
     end
 
@@ -142,7 +142,7 @@ pub func verify(signed: string, secret: string) -> ?string
 end
 
 func same_site_label(site: SameSite) -> string
-    when site
+    when site do
     SameSite.lax then
         return "Lax"
     end
@@ -156,44 +156,44 @@ func same_site_label(site: SameSite) -> string
 end
 
 func parse_into(header: string, mut out: map[string, string]) -> void
-    if string::len(header) == 0 then
+    if str::len(header) == 0 then
         return
     end
 
-    let segments = string::split(header, ";")
+    let segments = str::split(header, ";")
     let mut i = 0
     let count = array::len(segments)
     for i < count do
-        let segment = string::trim(segments[i])
+        let segment = str::trim(segments[i])
         i = i + 1
 
-        if string::len(segment) == 0 then
+        if str::len(segment) == 0 then
             continue
         end
 
-        let eq_pos = string::find(segment, "=") orelse continue
+        let eq_pos = str::find(segment, "=") orelse continue
         if eq_pos == 0 then
             continue
         end
 
-        let raw_name = string::slice(segment, 0, eq_pos) catch continue
-        let name = string::trim(raw_name)
-        if string::len(name) == 0 or map::has(out, name) then
+        let raw_name = str::slice(segment, 0, eq_pos) catch continue
+        let name = str::trim(raw_name)
+        if str::len(name) == 0 or map::has(out, name) then
             continue
         end
 
-        let raw_val = string::slice(segment, eq_pos + 1, string::len(segment)) catch ""
-        out[name] = unquote(string::trim(raw_val))
+        let raw_val = str::slice(segment, eq_pos + 1, str::len(segment)) catch ""
+        out[name] = unquote(str::trim(raw_val))
     end
 end
 
 func unquote(raw: string) -> string
-    let length = string::len(raw)
-    let is_quoted = length >= 2 and string::starts_with(raw, "\"") and string::ends_with(raw, "\"")
+    let length = str::len(raw)
+    let is_quoted = length >= 2 and str::starts_with(raw, "\"") and str::ends_with(raw, "\"")
     if !is_quoted then
         return raw
     end
-    return string::slice(raw, 1, length - 1) catch raw
+    return str::slice(raw, 1, length - 1) catch raw
 end
 
 func compute_signature(value: string, secret: string) -> string
@@ -204,10 +204,10 @@ end
 func last_dot_index(text: string) -> int
     let mut last = -1
     let mut offset = 0
-    let total = string::len(text)
+    let total = str::len(text)
     for offset < total do
-        let tail = string::slice(text, offset, total) catch break
-        let found = string::find(tail, ".") orelse break
+        let tail = str::slice(text, offset, total) catch break
+        let found = str::find(tail, ".") orelse break
         last = offset + found
         offset = last + 1
     end

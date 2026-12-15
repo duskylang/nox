@@ -2,7 +2,7 @@ import "std/array"
 import "std/http"
 import "std/io"
 import "std/json"
-import "std/string"
+import "std/str"
 
 pub func stream(
     handler: func(mut Writer) -> io::IoError!void,
@@ -80,11 +80,11 @@ pub struct Event
     pub func format(self: Event) -> string
         let mut lines: []string = []
 
-        if string::len(self.id) > 0 then
+        if str::len(self.id) > 0 then
             array::append(lines, "id: ${self.id}")
         end
 
-        if string::len(self.event) > 0 then
+        if str::len(self.event) > 0 then
             array::append(lines, "event: ${self.event}")
         end
 
@@ -92,7 +92,7 @@ pub struct Event
             array::append(lines, "retry: ${self.retry}")
         end
 
-        let data_lines = string::split(self.data, "\n")
+        let data_lines = str::split(self.data, "\n")
         let mut i = 0
         let count = array::len(data_lines)
         for i < count do
@@ -101,14 +101,14 @@ pub struct Event
             i = i + 1
         end
 
-        return "${string::join(lines, "\n")}\n\n"
+        return "${str::join(lines, "\n")}\n\n"
     end
 end
 
 func strip_trailing_cr(line: string) -> string
-    let length = string::len(line)
-    if length > 0 and string::ends_with(line, "\r") then
-        return string::slice(line, 0, length - 1) catch line
+    let length = str::len(line)
+    if length > 0 and str::ends_with(line, "\r") then
+        return str::slice(line, 0, length - 1) catch line
     end
     return line
 end

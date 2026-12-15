@@ -1,6 +1,6 @@
 # nox
 
-A lightweight, statically typed web framework for [Dusky](https://github.com/duskylang/dusk-lang), built on top of `std/http` and `std/json`.
+A lightweight, statically typed web framework for [Dusky](https://github.com/duskylang/dusky), built on top of `std/http` and `std/json`.
 
 ## Features
 
@@ -156,7 +156,8 @@ end)
 ## Running Tests
 
 ```bash
-dusky run_tests.dsk
+dusky run run_tests.dsk
+dusky run --watch run_tests.dsk
 ```
 
 ## License

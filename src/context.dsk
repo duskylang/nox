@@ -1,7 +1,7 @@
 import "std/array"
 import "std/http"
 import "std/json"
-import "std/string"
+import "std/str"
 import "std/url"
 import "@/src/cookie"
 import "@/src/form"
@@ -29,7 +29,7 @@ pub struct Context
 
     pub func param_int(self: Context, name: string) -> ParamError!int
         let raw = self.params[name] orelse return ParamError.missing_param
-        return string::to_int(raw) catch return ParamError.invalid_int
+        return str::to_int(raw) catch return ParamError.invalid_int
     end
 
     pub func query(mut self: Context, name: string) -> ?string
@@ -48,7 +48,7 @@ pub struct Context
 
     pub func query_int(mut self: Context, name: string) -> ParamError!?int
         let raw = self.query(name) orelse return null
-        let parsed = string::to_int(raw) catch return ParamError.invalid_int
+        let parsed = str::to_int(raw) catch return ParamError.invalid_int
         return parsed
     end
 
@@ -110,7 +110,7 @@ pub struct Context
         end
 
         let raw_query = self.req.query orelse ""
-        if string::len(raw_query) == 0 then
+        if str::len(raw_query) == 0 then
             let mut empty: map[string, []string] = {}
             self.query_cache = empty
             return empty

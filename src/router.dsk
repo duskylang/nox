@@ -1,6 +1,6 @@
 import "std/array"
 import "std/map"
-import "std/string"
+import "std/str"
 
 pub struct RouteTree[H]
     ~nodes: []RouteNode[H]
@@ -12,7 +12,7 @@ pub struct RouteTree[H]
     end
 
     pub func insert(mut self: RouteTree[H], method: string, path: string, handler: H) -> void
-        let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
+        let is_valid_path = str::len(path) > 0 and str::starts_with(path, "/")
         assert(is_valid_path, "nox: route path must start with '/', got '${path}'")
 
         let segments = split_path(path)
@@ -25,9 +25,9 @@ pub struct RouteTree[H]
             let segment = segments[i]
             i = i + 1
 
-            if string::starts_with(segment, ":") then
-                let name = string::slice(segment, 1, string::len(segment)) catch ""
-                assert(string::len(name) > 0, "nox: empty parameter name in route '${path}'")
+            if str::starts_with(segment, ":") then
+                let name = str::slice(segment, 1, str::len(segment)) catch ""
+                assert(str::len(name) > 0, "nox: empty parameter name in route '${path}'")
                 let is_dup_param = map::has(seen_params, name)
                 assert(!is_dup_param, "nox: duplicate parameter ':${name}' in route '${path}'")
                 seen_params[name] = true
@@ -35,11 +35,11 @@ pub struct RouteTree[H]
                 continue
             end
 
-            if string::starts_with(segment, "*") then
+            if str::starts_with(segment, "*") then
                 let is_last_segment = i == seg_count
                 assert(is_last_segment, "nox: wildcard must be the last segment in route '${path}'")
-                let name = string::slice(segment, 1, string::len(segment)) catch ""
-                assert(string::len(name) > 0, "nox: empty wildcard name in route '${path}'")
+                let name = str::slice(segment, 1, str::len(segment)) catch ""
+                assert(str::len(name) > 0, "nox: empty wildcard name in route '${path}'")
                 let is_dup_param = map::has(seen_params, name)
                 assert(!is_dup_param, "nox: duplicate parameter '*${name}' in route '${path}'")
                 seen_params[name] = true
@@ -56,7 +56,7 @@ pub struct RouteTree[H]
     end
 
     pub func lookup(self: RouteTree[H], method: string, path: string) -> MatchResult[H]
-        let is_valid_path = string::len(path) > 0 and string::starts_with(path, "/")
+        let is_valid_path = str::len(path) > 0 and str::starts_with(path, "/")
         if !is_valid_path then
             return MatchResult[H](not_found)
         end
@@ -208,8 +208,8 @@ func new_node[H]() -> RouteNode[H]
 end
 
 func split_path(path: string) -> []string
-    let trimmed = string::slice(path, 1, string::len(path)) catch ""
-    return string::split(trimmed, "/")
+    let trimmed = str::slice(path, 1, str::len(path)) catch ""
+    return str::split(trimmed, "/")
 end
 
 func order_methods(methods: []string) -> []string
@@ -260,5 +260,5 @@ func join_remaining(segments: []string, start: int) -> string
         array::append(rest, segments[i])
         i = i + 1
     end
-    return string::join(rest, "/")
+    return str::join(rest, "/")
 end

@@ -2,7 +2,7 @@ import "std/array"
 import "std/fs"
 import "std/http"
 import "std/json"
-import "std/string"
+import "std/str"
 import "@/src/context"
 import "@/src/router"
 
@@ -156,7 +156,7 @@ pub struct App[S, E: error]
             return serve_static_file(ctx, dir, rel, index, true, on_not_found)
         end
 
-        let is_root = string::len(prefix) == 0 or prefix == "/"
+        let is_root = str::len(prefix) == 0 or prefix == "/"
         if is_root then
             self.add_route("GET", "/*filepath", get_handler)
             self.add_route("HEAD", "/*filepath", head_handler)
@@ -166,7 +166,7 @@ pub struct App[S, E: error]
         let clean_prefix = strip_trailing_slash(prefix)
         self.add_route("GET", "${clean_prefix}/*filepath", get_handler)
         self.add_route("HEAD", "${clean_prefix}/*filepath", head_handler)
-        if string::len(index) > 0 then
+        if str::len(index) > 0 then
             self.add_route("GET", clean_prefix, get_handler)
             self.add_route("HEAD", clean_prefix, head_handler)
         end
@@ -195,7 +195,7 @@ pub struct App[S, E: error]
 
     func dispatch_route(self: App[S, E], mut ctx: context::Context) -> http::Response
         let matched = self.tree.lookup(ctx.req.method, ctx.req.path)
-        when matched
+        when matched do
         found: hit then
             ctx.set_params(hit.params)
             return hit.handler(ctx) catch err then
@@ -211,7 +211,7 @@ pub struct App[S, E: error]
             let should_fallback_head = self.auto_head and ctx.req.method == "HEAD"
             if should_fallback_head then
                 let get_match = self.tree.lookup("GET", ctx.req.path)
-                when get_match
+                when get_match do
                 found: hit then
                     ctx.set_params(hit.params)
                     let res = hit.handler(ctx) catch err then
@@ -228,7 +228,7 @@ pub struct App[S, E: error]
                 end
                 end
             end
-            let allow_header = string::join(methods, ", ")
+            let allow_header = str::join(methods, ", ")
             let mna_handler = self.on_method_not_allowed
             if mna_handler != null then
                 let fallback = mna_handler orelse return default_method_not_allowed(allow_header)
@@ -584,16 +584,16 @@ struct RouteEntry[S, E: error]
 end
 
 func join_paths(prefix: string, path: string) -> string
-    if string::len(prefix) == 0 or prefix == "/" then
+    if str::len(prefix) == 0 or prefix == "/" then
         return path
     end
 
     let clean_prefix = strip_trailing_slash(prefix)
-    if string::len(path) == 0 or path == "/" then
+    if str::len(path) == 0 or path == "/" then
         return clean_prefix
     end
 
-    if string::starts_with(path, "/") then
+    if str::starts_with(path, "/") then
         return "${clean_prefix}${path}"
     end
 
@@ -619,8 +619,8 @@ func serve_static_file(
 end
 
 func resolve_static_target(dir: string, rel_path: string, index: string) -> ?string
-    if string::len(rel_path) == 0 then
-        if string::len(index) == 0 then
+    if str::len(rel_path) == 0 then
+        if str::len(index) == 0 then
             return null
         end
         let index_path = fs::resolve_under(dir, index) catch return null
@@ -634,7 +634,7 @@ func resolve_static_target(dir: string, rel_path: string, index: string) -> ?str
     let resolved = fs::resolve_under(dir, rel_path) catch return null
     let st = fs::stat(resolved) catch return null
     if st.is_dir then
-        if string::len(index) == 0 then
+        if str::len(index) == 0 then
             return null
         end
         let index_path = fs::resolve_under(resolved, index) catch return null
@@ -663,9 +663,9 @@ func not_found_response(
 end
 
 func strip_trailing_slash(path: string) -> string
-    let length = string::len(path)
-    if length > 1 and string::ends_with(path, "/") then
-        return string::slice(path, 0, length - 1) catch path
+    let length = str::len(path)
+    if length > 1 and str::ends_with(path, "/") then
+        return str::slice(path, 0, length - 1) catch path
     end
     return path
 end

@@ -25,7 +25,7 @@ struct HealthReply
 end
 
 func map_error(mut ctx: context::Context, err: types::AppError) -> http::Response
-    when err
+    when err do
         types::AuthError.unauthorized then
             return http::text("unauthorized", status = 401)
         end

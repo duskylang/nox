@@ -1,7 +1,7 @@
 import "std/array"
 import "std/http"
 import "std/io"
-import "std/string"
+import "std/str"
 import "@/src/context"
 import "@/src/middleware"
 import "@/src/nox"
@@ -25,7 +25,7 @@ func test_request_id() -> void
     assert(generated.status == 200, "expected 200")
     let header_id = generated.headers.get("X-Request-Id") orelse ""
     let body_id = generated.text() catch ""
-    assert(string::len(header_id) == 32, "expected 32-char hex request id, got '${header_id}'")
+    assert(str::len(header_id) == 32, "expected 32-char hex request id, got '${header_id}'")
     assert(header_id == body_id, "expected response header and ctx request_id to match")
 
     let reused = app.dispatch(http::test_request("/id", headers = {"X-Request-Id": "incoming-42"}))
@@ -70,9 +70,9 @@ func test_logger() -> void
     assert(miss_res.status == 404, "expected 404")
 
     assert(array::len(lines) == 2, "expected 2 log lines")
-    assert(string::starts_with(lines[0], "GET /ping 200 "), "expected GET /ping 200 prefix, got '${lines[0]}'")
-    assert(string::ends_with(lines[0], " [req-7]"), "expected request id suffix, got '${lines[0]}'")
-    assert(string::starts_with(lines[1], "GET /missing 404 "), "expected 404 log line, got '${lines[1]}'")
+    assert(str::starts_with(lines[0], "GET /ping 200 "), "expected GET /ping 200 prefix, got '${lines[0]}'")
+    assert(str::ends_with(lines[0], " [req-7]"), "expected request id suffix, got '${lines[0]}'")
+    assert(str::starts_with(lines[1], "GET /missing 404 "), "expected 404 log line, got '${lines[1]}'")
 end
 
 func test_cors_defaults_and_preflight() -> void
@@ -101,7 +101,7 @@ func test_cors_defaults_and_preflight() -> void
     ))
     assert(preflight.status == 204, "expected 204 preflight")
     assert((preflight.headers.get("Access-Control-Allow-Origin") orelse "") == "*", "expected wildcard origin on preflight")
-    assert(string::find(preflight.headers.get("Access-Control-Allow-Methods") orelse "", "POST") != null, "expected POST in Allow-Methods")
+    assert(str::find(preflight.headers.get("Access-Control-Allow-Methods") orelse "", "POST") != null, "expected POST in Allow-Methods")
     assert((preflight.headers.get("Access-Control-Allow-Headers") orelse "") == "Content-Type, Authorization", "expected echoed Allow-Headers")
 end
 
@@ -126,7 +126,7 @@ func test_cors_restricted_origins_and_credentials() -> void
     assert((allowed.headers.get("Access-Control-Allow-Origin") orelse "") == "https://app.example", "expected echoed allowed origin")
     assert((allowed.headers.get("Access-Control-Allow-Credentials") orelse "") == "true", "expected Allow-Credentials: true")
     assert((allowed.headers.get("Access-Control-Expose-Headers") orelse "") == "X-Request-Id", "expected Expose-Headers")
-    assert(string::find(allowed.headers.get("Vary") orelse "", "Origin") != null, "expected Vary: Origin")
+    assert(str::find(allowed.headers.get("Vary") orelse "", "Origin") != null, "expected Vary: Origin")
 
     let blocked = app.dispatch(http::test_request("/secret", headers = {"Origin": "https://evil.example"}))
     assert(blocked.status == 200, "expected handler to run for non-preflight disallowed origin")
