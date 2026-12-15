@@ -91,7 +91,7 @@ end
 
 func build_app() -> nox::App[AppState, AppError]
     let state = AppState(service = "tasks-api")
-    let mut app = nox::App.init(state, on_error = map_error)
+    let mut app = nox::App.init(state, on_error = nox::json_error_handler[AppError]())
 
     app.get("/health", func(mut ctx, state)
         return http::text(state.service)
@@ -103,15 +103,13 @@ func build_app() -> nox::App[AppState, AppError]
 
     return app
 end
-
-func map_error(mut ctx: context::Context, err: AppError) -> http::Response
-    return nox::json_error(err)
-end
 ```
 
 See [examples/tasks/](examples/tasks/app.dsk) for a complete modular example.
 
 ### Request errors
+
+Pass `nox::json_error_handler[AppError]()` to `on_error` for JSON responses. Specify the merged error set so Dusky can infer the app type. For custom logging or response headers, call `nox::json_error(err)` inside your own mapper.
 
 `nox::json_error(err)` sets the HTTP status from `err.status()` and writes `{"message":"..."}` using `err.message()`. These two public methods satisfy the optional `nox::HttpError` trait. Every member of a merged set passed to this helper must provide both methods. Write client-facing messages and keep diagnostics in the application.
 

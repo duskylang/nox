@@ -578,6 +578,12 @@ pub trait HttpError
     func message(self: @) -> string
 end
 
+pub func json_error_handler[E: error + HttpError]() -> func(mut context::Context, E) -> http::Response
+    return func(mut ctx, err)
+        return json_error(err)
+    end
+end
+
 pub func json_error[E: error + HttpError](err: E) -> http::Response
     return json(@(message = err.message()), status = err.status())
 end
